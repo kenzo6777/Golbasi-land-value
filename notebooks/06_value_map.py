@@ -73,12 +73,29 @@ if not TEST:
     except Exception:
         ee.Authenticate()
         ee.Initialize(project=PROJECT)
-    gaul = ee.FeatureCollection("FAO/GAUL/2015/level2").filterBounds(ee.Geometry.Point(32.80, 39.78))
-    district_ee = gaul.first().geometry()
-    district = gpd.GeoDataFrame(geometry=[shape(district_ee.getInfo())], crs=4326)
+    point = ee.Geometry.Point(32.80, 39.78)
+    district_geom = None
+    for asset in ["FAO/GAUL/2025/level2", "FAO/GAUL/2015/level2"]:      # newest boundary first
+        try:
+            fc = ee.FeatureCollection(asset).filterBounds(point)
+            district_geom = shape(fc.first().geometry().getInfo())
+            print(f"District boundary: {asset}")
+            break
+        except Exception as e:
+            print(f"  ({asset} not available: {str(e)[:80]})")
+    district = gpd.GeoDataFrame(geometry=[district_geom], crs=4326)
 else:
     pts = gpd.GeoSeries(gpd.points_from_xy(data.longitude, data.latitude), crs=4326)
     district = gpd.GeoDataFrame(geometry=[pts.union_all().convex_hull.buffer(0.03)], crs=4326)
+# listings outside the official boundary (old/coarse boundaries) -> extend the mapped area to cover them
+pts_ll = gpd.GeoSeries(gpd.points_from_xy(data.longitude, data.latitude), crs=4326)
+outside = ~pts_ll.within(district.geometry.iloc[0])
+print(f"Listings inside the district boundary: {(~outside).sum()} of {len(pts_ll)}")
+if outside.mean() > 0.02:
+    hull = pts_ll.to_crs(UTM).union_all().convex_hull.buffer(1500)
+    area = district.to_crs(UTM).geometry.iloc[0].union(hull)
+    district = gpd.GeoDataFrame(geometry=[area], crs=UTM).to_crs(4326)
+    print("  -> mapped area = district boundary + area of all listings (1.5 km buffer)")
 district.to_file(OUT / "golbasi_boundary.geojson", driver="GeoJSON")
 dist_utm = district.to_crs(UTM).geometry.iloc[0]
 print(f"District area: {dist_utm.area / 1e6:,.0f} km²")
