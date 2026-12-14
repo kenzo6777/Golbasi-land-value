@@ -1,0 +1,15 @@
+streamlit>=1.40
+streamlit-folium>=0.22
+folium>=0.17
+pandas
+numpy
+scipy
+scikit-learn
+lightgbm
+xgboost
+joblib
+pyproj
+shapely>=2.0
+rasterio
+matplotlib
+pillow
