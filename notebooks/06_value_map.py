@@ -91,11 +91,11 @@ else:
 pts_ll = gpd.GeoSeries(gpd.points_from_xy(data.longitude, data.latitude), crs=4326)
 outside = ~pts_ll.within(district.geometry.iloc[0])
 print(f"Listings inside the district boundary: {(~outside).sum()} of {len(pts_ll)}")
-if outside.mean() > 0.02:
-    hull = pts_ll.to_crs(UTM).union_all().convex_hull.buffer(1500)
-    area = district.to_crs(UTM).geometry.iloc[0].union(hull)
+if outside.any():
+    extra = pts_ll[outside].to_crs(UTM).buffer(2000).union_all()        # 2 km around each listing outside
+    area = district.to_crs(UTM).geometry.iloc[0].union(extra)
     district = gpd.GeoDataFrame(geometry=[area], crs=UTM).to_crs(4326)
-    print("  -> mapped area = district boundary + area of all listings (1.5 km buffer)")
+    print(f"  -> mapped area = district boundary + 2 km around the {outside.sum()} listings outside it")
 district.to_file(OUT / "golbasi_boundary.geojson", driver="GeoJSON")
 dist_utm = district.to_crs(UTM).geometry.iloc[0]
 print(f"District area: {dist_utm.area / 1e6:,.0f} km²")
