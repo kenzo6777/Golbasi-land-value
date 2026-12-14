@@ -32,7 +32,7 @@ import matplotlib.pyplot as plt
 from PIL import Image
 
 # ----------------------------------------------------------------- settings
-AUTHORS = ["[YOUR NAME] ([YOUR STUDENT NO])", "El Moustapha OVA (2110213629)"]
+AUTHORS = ["Souleymane NDOYE (2110205667)", "El Moustapha OVA (2110213629)"]
 COURSE = "CME434 Final Project · Karabük University · Instructor: Dr. Öğr. Üyesi Sohaib K. M. Abujayyab"
 TITLE = "Gölbaşı (Ankara) Land Value – GIS & Machine-Learning Decision Support"
 FAIR_BAND = 0.15                       # ±15 % = fair price
