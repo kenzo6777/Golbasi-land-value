@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# CME434 – private raw listings (URLs, ad numbers) never go to GitHub
+data/
+*_private.csv
