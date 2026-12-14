@@ -5,7 +5,7 @@ CME434 Final Project · Karabük University · Instructor: Dr. Öğr. Üyesi Soh
 
 **Authors:** Souleymane NDOYE (2110205667) · El Moustapha OVA (2110213629)
 
-🌐 **Web app:** *link will be added after deployment*
+🌐 **Web app:** https://golbasi-land-value.streamlit.app
 📦 **Zenodo DOI:** *will be added*
 
 ---
