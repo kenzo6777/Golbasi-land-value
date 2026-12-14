@@ -1,0 +1,58 @@
+{
+  "Tarla": {
+    "log_m2": 6.907755278982137,
+    "imar_villa": 0.0,
+    "imar_konut": 0.0,
+    "imar_other": 0.0,
+    "kaks_emsal": 0.325,
+    "kaks_emsal_missing": 1.0,
+    "gabari": 9.5,
+    "gabari_missing": 1.0,
+    "gabari_serbest": 0.0,
+    "is_hisseli": 0.0,
+    "is_hobi": 0.0,
+    "from_owner": 0.0
+  },
+  "Villa": {
+    "log_m2": 6.907755278982137,
+    "imar_villa": 1.0,
+    "imar_konut": 0.0,
+    "imar_other": 0.0,
+    "kaks_emsal": 0.2,
+    "kaks_emsal_missing": 0.0,
+    "gabari": 6.5,
+    "gabari_missing": 0.0,
+    "gabari_serbest": 0.0,
+    "is_hisseli": 0.0,
+    "is_hobi": 0.0,
+    "from_owner": 0.0
+  },
+  "Konut": {
+    "log_m2": 6.907755278982137,
+    "imar_villa": 0.0,
+    "imar_konut": 1.0,
+    "imar_other": 0.0,
+    "kaks_emsal": 0.6,
+    "kaks_emsal_missing": 0.0,
+    "gabari": 6.5,
+    "gabari_missing": 1.0,
+    "gabari_serbest": 0.0,
+    "is_hisseli": 0.0,
+    "is_hobi": 0.0,
+    "from_owner": 0.0
+  },
+  "Other": {
+    "log_m2": 6.907755278982137,
+    "imar_villa": 0.0,
+    "imar_konut": 0.0,
+    "imar_other": 1.0,
+    "kaks_emsal": 0.8,
+    "kaks_emsal_missing": 0.0,
+    "gabari": 6.5,
+    "gabari_missing": 1.0,
+    "gabari_serbest": 0.0,
+    "is_hisseli": 0.0,
+    "is_hobi": 0.0,
+    "from_owner": 0.0
+  }
+}
