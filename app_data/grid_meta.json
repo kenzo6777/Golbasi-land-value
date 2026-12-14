@@ -1,0 +1,25 @@
+{
+  "res_m": 90,
+  "crs": "EPSG:32636",
+  "median_value_tl_m2_tarla_1000m2": 1076.6,
+  "ref_area_m2": 1000,
+  "spatial_features": [
+    "dist_motorway_m",
+    "dist_main_road_m",
+    "dist_lake_m",
+    "dist_school_m",
+    "dist_health_m",
+    "dist_shop_m",
+    "dist_industry_m",
+    "dist_golbasi_centre_m",
+    "dist_ankara_centre_m",
+    "n_services_2km",
+    "elevation_m",
+    "slope_deg",
+    "ndvi",
+    "ndbi",
+    "built_share_500m",
+    "crop_share_500m",
+    "night_light"
+  ]
+}
