@@ -13,3 +13,4 @@ shapely>=2.0
 rasterio
 matplotlib
 pillow
+pyarrow
