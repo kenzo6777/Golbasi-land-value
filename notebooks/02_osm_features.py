@@ -129,7 +129,19 @@ LINES = ["LineString", "MultiLineString"]
 POLYS = ["Polygon", "MultiPolygon"]
 ANY = LINES + POLYS + ["Point", "MultiPoint"]
 
-layers = {
+import sys
+if "--saved" in sys.argv:
+    # use the layers downloaded on 14 Dec (all 300 points lie inside that area) – no internet needed
+    need = ["motorway", "main_road", "water", "school", "health", "shop", "industry"]
+    missing = [k for k in need if k not in OLD]
+    if missing:
+        sys.exit(f"!! data/osm_layers.gpkg has no layer(s) {missing} – run without --saved")
+    layers = {k: OLD[k][["name", "geometry"]] if "name" in OLD[k].columns
+              else gpd.GeoDataFrame({"name": [""] * len(OLD[k])}, geometry=OLD[k].geometry, crs=UTM)
+              for k in need}
+    print("  using saved layers from data/osm_layers.gpkg: " + ", ".join(f"{k} {len(v)}" for k, v in layers.items()))
+else:
+  layers = {
     "motorway": download("motorway", "motorways", {"highway": ["motorway", "motorway_link", "trunk", "trunk_link"]}, LINES),
     "main_road": download("main_road", "main roads", {"highway": ["motorway", "trunk", "primary", "secondary", "tertiary",
                                                                  "primary_link", "secondary_link"]}, LINES),
