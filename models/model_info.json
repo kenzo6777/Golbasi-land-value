@@ -1,5 +1,5 @@
 {
-  "best_model": "LightGBM",
+  "best_model": "XGBoost",
   "target": "log_unit_tl_m2",
   "features": [
     "log_m2",
@@ -32,55 +32,55 @@
     "crop_share_500m",
     "night_light"
   ],
-  "n_listings": 99,
+  "n_listings": 299,
   "cv": "GroupKFold 5 folds on 5000 m spatial blocks",
   "metrics_spatial_cv": [
     {
       "model": "RandomForest",
       "cv": "spatial block",
-      "R2_log": 0.7232,
-      "RMSE_log": 0.6742,
-      "R2_TL": 0.4175,
-      "RMSE_TL_m2": 5846.117,
-      "MAE_TL_m2": 3081.255,
-      "MAPE_%": 61.6884
+      "R2_log": 0.7855,
+      "RMSE_log": 0.5919,
+      "R2_TL": 0.5165,
+      "RMSE_TL_m2": 6996.5164,
+      "MAE_TL_m2": 3148.903,
+      "MAPE_%": 49.9589
     },
     {
       "model": "XGBoost",
       "cv": "spatial block",
-      "R2_log": 0.7698,
-      "RMSE_log": 0.6148,
-      "R2_TL": 0.6069,
-      "RMSE_TL_m2": 4802.731,
-      "MAE_TL_m2": 2563.2463,
-      "MAPE_%": 51.8505
+      "R2_log": 0.8152,
+      "RMSE_log": 0.5495,
+      "R2_TL": 0.5542,
+      "RMSE_TL_m2": 6718.4688,
+      "MAE_TL_m2": 2895.6573,
+      "MAPE_%": 45.2997
     },
     {
       "model": "LightGBM",
       "cv": "spatial block",
-      "R2_log": 0.8128,
-      "RMSE_log": 0.5545,
-      "R2_TL": 0.6158,
-      "RMSE_TL_m2": 4747.8882,
-      "MAE_TL_m2": 2428.4197,
-      "MAPE_%": 46.6902
+      "R2_log": 0.8126,
+      "RMSE_log": 0.5533,
+      "R2_TL": 0.6014,
+      "RMSE_TL_m2": 6352.5976,
+      "MAE_TL_m2": 2779.2929,
+      "MAPE_%": 46.1021
     }
   ],
   "best_params": {
     "RandomForest": {
-      "n_estimators": 300,
-      "min_samples_leaf": 5,
+      "n_estimators": 800,
+      "min_samples_leaf": 3,
       "max_features": 0.3,
-      "max_depth": null
+      "max_depth": 8
     },
     "XGBoost": {
       "subsample": 0.7,
-      "reg_lambda": 0.5,
-      "n_estimators": 200,
-      "min_child_weight": 5,
+      "reg_lambda": 5,
+      "n_estimators": 400,
+      "min_child_weight": 3,
       "max_depth": 3,
-      "learning_rate": 0.05,
-      "colsample_bytree": 0.5
+      "learning_rate": 0.02,
+      "colsample_bytree": 0.7
     },
     "LightGBM": {
       "subsample_freq": 1,
@@ -94,41 +94,41 @@
       "colsample_bytree": 1.0
     }
   },
-  "residual_sd_log": 0.5526,
+  "residual_sd_log": 0.5486,
   "moran_residuals": {
-    "I": 0.0214,
-    "p": 0.204
+    "I": 0.1448,
+    "p": 0.001
   },
-  "median_unit_tl_m2": 3793.103448275862,
+  "median_unit_tl_m2": 3147.128245476003,
   "feature_medians": {
     "log_m2": 7.313220387090301,
     "imar_villa": 0.0,
     "imar_konut": 0.0,
     "imar_other": 0.0,
-    "kaks_emsal": 0.325,
-    "kaks_emsal_missing": 0.0,
+    "kaks_emsal": 0.15,
+    "kaks_emsal_missing": 1.0,
     "gabari": 6.5,
     "gabari_missing": 1.0,
     "gabari_serbest": 0.0,
     "is_hisseli": 0.0,
     "is_hobi": 0.0,
     "from_owner": 0.0,
-    "dist_motorway_m": 1314.0,
-    "dist_main_road_m": 298.0,
-    "dist_lake_m": 6700.0,
-    "dist_school_m": 3573.0,
-    "dist_health_m": 9358.0,
-    "dist_shop_m": 4955.0,
-    "dist_industry_m": 3748.0,
-    "dist_golbasi_centre_m": 10861.0,
-    "dist_ankara_centre_m": 23336.0,
+    "dist_motorway_m": 1540.0,
+    "dist_main_road_m": 275.0,
+    "dist_lake_m": 6226.0,
+    "dist_school_m": 3857.0,
+    "dist_health_m": 11041.0,
+    "dist_shop_m": 4903.0,
+    "dist_industry_m": 3707.0,
+    "dist_golbasi_centre_m": 12750.0,
+    "dist_ankara_centre_m": 26539.0,
     "n_services_2km": 0.0,
-    "elevation_m": 1088.0,
-    "slope_deg": 4.6274,
-    "ndvi": 0.2075,
-    "ndbi": 0.023,
-    "built_share_500m": 0.0388,
-    "crop_share_500m": 0.4686,
-    "night_light": 5.39
+    "elevation_m": 1089.0,
+    "slope_deg": 4.0499,
+    "ndvi": 0.204,
+    "ndbi": 0.0361,
+    "built_share_500m": 0.0296,
+    "crop_share_500m": 0.5428,
+    "night_light": 4.75
   }
 }

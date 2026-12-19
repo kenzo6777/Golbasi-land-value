@@ -1,7 +1,7 @@
 {
   "res_m": 90,
   "crs": "EPSG:32636",
-  "median_value_tl_m2_tarla_1000m2": 1076.6,
+  "median_value_tl_m2_tarla_1000m2": 1072.6,
   "ref_area_m2": 1000,
   "spatial_features": [
     "dist_motorway_m",
