@@ -27,10 +27,13 @@ fair-price check ±15 %, search, filters, scenarios, price-index map, upload/val
 | 6 | `notebooks/06_value_map.py` | 30 m value map and price-index map (district median = 100) |
 | 7 | `app.py` | Streamlit web app (standalone – no GEE/Google calls at runtime) |
 
-## Main results (100 listings, Dec 2026)
-- Global Moran's I of log price/m² = **0.65** (p = 0.001) – strong spatial clustering
-- Best model **LightGBM**: spatial block CV **R² = 0.81**, RMSE ≈ 4,750 TL/m²; no spatial autocorrelation left in the residuals
-- Most important features (SHAP): distance to shops and hospitals, gabari, parcel size, distance to Ankara centre
+## Main results (300 listings collected 7–19 Dec 2026, 299 used for the model)
+- Global Moran's I of log price/m² = **0.713** (p = 0.001, KNN k = 8) – strong spatial clustering
+- Spatial block CV (5 folds, 5 km blocks), R² on log price/m²:
+  Random Forest 0.786 · **XGBoost 0.815 (best)** · LightGBM 0.813
+- XGBoost: RMSE ≈ 6,720 TL/m², MAE ≈ 2,900 TL/m²; residual Moran's I = 0.145 (p = 0.001), so some spatial pattern is left
+- Most important features (SHAP): distance to health facilities, KAKS/emsal, distance to Ankara centre, distance to shops, parcel size
+- Value map (typical 1,000 m² Tarla parcel): district median ≈ 1,070 TL/m², 90 % of cells between 660 and 5,440 TL/m²
 
 ## Run it yourself
 ```bash
