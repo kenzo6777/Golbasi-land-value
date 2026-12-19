@@ -3,7 +3,8 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25430172.svg)](https://doi.org/10.5281/zenodo.25430172)
 
 **A GIS and machine-learning based land parcel valuation system for decision support** for Gölbaşı district (Ankara, Türkiye).
-CME434 Final Project · Karabük University · Instructor: Dr. Öğr. Üyesi Sohaib K. M. Abujayyab
+Course: CME434 Geographic Information Systems, Karabük University  
+Supervisor: Dr. Öğr. Üyesi Sohaib K. M. Abujayyab
 
 **Authors:** Souleymane NDOYE (2110205667) · El Moustapha OVA (2110213629)
 

@@ -33,8 +33,8 @@ from PIL import Image
 
 # ----------------------------------------------------------------- settings
 AUTHORS = ["Souleymane NDOYE (2110205667)", "El Moustapha OVA (2110213629)"]
-COURSE = "CME434 Final Project · Karabük University · Instructor: Dr. Öğr. Üyesi Sohaib K. M. Abujayyab"
-TITLE = "Gölbaşı (Ankara) Land Value – GIS & Machine-Learning Decision Support"
+COURSE = "CME434 Geographic Information Systems · Karabük University · Supervisor: Dr. Öğr. Üyesi Sohaib K. M. Abujayyab"
+TITLE = "A GIS and ML-Based Land Parcel Valuation System for Decision Support – Gölbaşı (Ankara)"
 FAIR_BAND = 0.15                       # ±15 % = fair price
 ZONINGS = ["Tarla", "Villa", "Konut", "Other"]
 ZONING_HELP = "Other = Ticari, Bağ & Bahçe or not specified"

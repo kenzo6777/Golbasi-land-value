@@ -1,7 +1,7 @@
 {
-  "title": "Gölbaşı Land Value – GIS & ML Decision Support (CME434 Final Project)",
+  "title": "A GIS and ML-Based Land Parcel Valuation System for Decision Support – Gölbaşı (Ankara)",
   "upload_type": "software",
-  "description": "Land value estimation (TL/m²) for Gölbaşı (Ankara, Türkiye). 300 manually collected 'Satılık Arsa' listings (Dec 2026) are combined with OpenStreetMap distances and Google Earth Engine satellite features (29 features). Global Moran's I and LISA describe the spatial pattern; Random Forest, XGBoost and LightGBM are compared with spatial block cross-validation and explained with SHAP. The best model (XGBoost) produces a 30 m land-value map and powers a public Streamlit web app (https://golbasi-land-value.streamlit.app) with click-for-value, fair-price check, scenarios, price index, upload/retrain and downloads. CME434 Final Project, Karabük University, Instructor: Dr. Öğr. Üyesi Sohaib K. M. Abujayyab.",
+  "description": "Land value estimation (TL/m²) for Gölbaşı (Ankara, Türkiye). 300 manually collected 'Satılık Arsa' listings (Dec 2026) are combined with OpenStreetMap distances and Google Earth Engine satellite features (29 features). Global Moran's I and LISA describe the spatial pattern; Random Forest, XGBoost and LightGBM are compared with spatial block cross-validation and explained with SHAP. The best model (XGBoost) produces a 30 m land-value map and powers a public Streamlit web app (https://golbasi-land-value.streamlit.app) with click-for-value, fair-price check, scenarios, price index, upload/retrain and downloads. CME434 Geographic Information Systems, Karabük University. Supervisor: Dr. Öğr. Üyesi Sohaib K. M. Abujayyab.",
   "creators": [
     {"name": "NDOYE, Souleymane", "affiliation": "Karabük University"},
     {"name": "OVA, El Moustapha", "affiliation": "Karabük University"}
