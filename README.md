@@ -52,3 +52,8 @@ ad numbers are **not** in this repository.
 
 ## Disclaimer
 Educational project. Values are model estimates based on asking prices, not official or licensed valuations.
+
+## Contributions
+- ## Contributions
+- **Souleymane NDOYE (2110205667):** study area and Sentinel-2 image, listing collection, GIS and satellite features, models, value map, web app
+- **El Moustapha OVA (2110213629):** listing collection and coordinate checks, data cleaning, report, documentation
