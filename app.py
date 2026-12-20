@@ -249,7 +249,16 @@ def page_map(zoning, area, parcel):
 
     plot = vals / med * 100 if kind.startswith("Price") else vals
     breaks, cols, labels = classes("index" if kind.startswith("Price") else "value", plot)
-    url, bounds = overlay_png(to_image(plot), breaks, cols)
+    picked = st.multiselect("🎚️ Value-class filter – show only these classes (empty = all)", labels,
+                            help="Hide every cell that is not in the selected value classes")
+    shown = plot
+    if picked:
+        k = np.clip(np.digitize(plot, breaks[1:-1]), 0, len(cols) - 1)
+        keep = np.isin(k, [labels.index(s) for s in picked])
+        shown = np.where(keep, plot, np.nan)
+        st.caption(f"Selected classes cover {keep.mean():.0%} of the district "
+                   f"(about {keep.sum() * RES * RES / 1e6:,.0f} km²).")
+    url, bounds = overlay_png(to_image(shown), breaks, cols)
     m = base_map(center, zoom)
     folium.raster_layers.ImageOverlay(url, bounds=bounds, name=kind, opacity=0.85).add_to(m)
     if show_pts:
@@ -425,6 +434,271 @@ def page_listings():
     footer()
 
 
+# ---- budget search, best value and "new facility" scenarios
+ACCESS_COLS = ["dist_ankara_centre_m", "dist_golbasi_centre_m", "dist_main_road_m", "dist_health_m",
+               "dist_school_m", "dist_shop_m"]
+# access score 0–100: average rank of the cell among all cells (closer = better)
+ACCESS = (1 - GRID[ACCESS_COLS].rank(pct=True)).mean(axis=1).values * 100
+
+FACILITIES = {
+    "Hospital / health centre": {"dist": ["dist_health_m"], "service": True},
+    "School": {"dist": ["dist_school_m"], "service": True},
+    "Shop / market": {"dist": ["dist_shop_m"], "service": True},
+    "New main-road access": {"dist": ["dist_main_road_m"], "service": False},
+    "Metro station (proxy)": {"dist": ["dist_main_road_m", "dist_shop_m"], "service": True},
+}
+
+
+def choose_location(key):
+    """Location picker used on the scenario page: selected map point, mahalle or coordinates."""
+    how = st.radio("Location", ["Point selected on the map", "Mahalle", "Coordinates"], horizontal=True,
+                   key=f"{key}_how")
+    if how == "Mahalle" and len(MAHALLE):
+        mh = st.selectbox("Mahalle", list(MAHALLE.index), key=f"{key}_mh")
+        return tuple(map(float, MAHALLE.loc[mh, ["latitude", "longitude"]]))
+    if how == "Coordinates":
+        la = st.number_input("Latitude", 39.0, 40.5, 39.79, 0.001, format="%.5f", key=f"{key}_la")
+        lo = st.number_input("Longitude", 32.0, 33.5, 32.80, 0.001, format="%.5f", key=f"{key}_lo")
+        return la, lo
+    if not st.session_state.point:
+        st.info("No point selected yet – click on the Value map page first, or choose Mahalle / Coordinates.")
+        return None
+    st.caption(f"Selected point: {st.session_state.point[0]:.5f}, {st.session_state.point[1]:.5f}")
+    return st.session_state.point
+
+
+def nearest_mahalle(la, lo):
+    if not len(MAHALLE):
+        return "–"
+    d = np.hypot(MAHALLE.latitude - la, (MAHALLE.longitude - lo) * np.cos(np.radians(la)))
+    return d.idxmin()
+
+
+def spread_top(order, n=10, min_dist=1500):
+    """Pick the n best cells, at least min_dist metres apart (so the list is not 10 neighbouring cells)."""
+    chosen = []
+    xs, ys = GRID.x_utm.values, GRID.y_utm.values
+    for i in order:
+        if all(np.hypot(xs[i] - xs[j], ys[i] - ys[j]) >= min_dist for j in chosen):
+            chosen.append(i)
+            if len(chosen) == n:
+                break
+    return chosen
+
+
+def tab_budget(zoning, area, parcel, vals, med):
+    st.write(f"Find where a **{zoning} parcel of {area:,} m²** (sidebar) fits your budget, and which affordable "
+             "places have the best access to the city and services for their price.")
+    c1, c2 = st.columns([1, 2])
+    with c1:
+        budget = st.number_input("Total budget (TL)", 50_000, 2_000_000_000, 1_500_000, step=100_000)
+        max_unit = budget / area
+        st.metric("Maximum price per m²", f"{max_unit:,.0f} TL/m²")
+    with c2:
+        st.markdown("**Optional conditions (km, 0 = no limit)**")
+        a, b, c, d = st.columns(4)
+        lim = {"dist_ankara_centre_m": a.number_input("to Ankara centre", 0.0, 80.0, 0.0, 1.0),
+               "dist_main_road_m": b.number_input("to a main road", 0.0, 10.0, 0.0, 0.5),
+               "dist_health_m": c.number_input("to health facility", 0.0, 60.0, 0.0, 1.0),
+               "dist_school_m": d.number_input("to a school", 0.0, 30.0, 0.0, 1.0)}
+    ok = np.isfinite(vals) & (vals <= max_unit)
+    for col, km in lim.items():
+        if km > 0:
+            ok &= GRID[col].values <= km * 1000
+    n_ok = int(ok.sum())
+    st.caption(f"**{n_ok:,}** of {len(vals):,} cells fit the budget and conditions "
+               f"(about {n_ok * RES * RES / 1e6:,.0f} km², {n_ok / len(vals):.0%} of the district).")
+    if not n_ok:
+        st.warning("Nothing fits. Increase the budget, reduce the parcel area in the sidebar or relax the conditions.")
+        return
+    score = np.where(ok, ACCESS / (vals / med), -np.inf)       # access per unit of price
+    top = spread_top(np.argsort(-score)[:20_000])
+    best = pd.DataFrame({
+        "rank": range(1, len(top) + 1),
+        "nearest mahalle": [nearest_mahalle(GRID.lat.values[i], GRID.lon.values[i]) for i in top],
+        "lat": GRID.lat.values[top].round(5), "lon": GRID.lon.values[top].round(5),
+        "TL/m²": vals[top].round(0), "total price (TL)": (vals[top] * area).round(-3),
+        "access score (0–100)": ACCESS[top].round(0),
+        "Ankara centre (km)": (GRID.dist_ankara_centre_m.values[top] / 1000).round(1),
+        "main road (km)": (GRID.dist_main_road_m.values[top] / 1000).round(1),
+        "health (km)": (GRID.dist_health_m.values[top] / 1000).round(1)})
+
+    breaks, cols, labels = classes("value", vals)
+    url, bounds = overlay_png(to_image(np.where(ok, vals, np.nan)), breaks, cols)
+    m = base_map()
+    folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Affordable cells", opacity=0.85).add_to(m)
+    for r in best.itertuples():
+        folium.Marker([r.lat, r.lon], tooltip=f"#{r.rank} {r._2}: {r._5:,.0f} TL/m²",
+                      icon=folium.DivIcon(html=f"<div style='background:#1b7837;color:white;border-radius:50%;"
+                                               f"width:22px;height:22px;text-align:center;font-weight:bold;"
+                                               f"line-height:22px;border:2px solid white'>{r.rank}</div>")).add_to(m)
+    st_folium(m, height=520, use_container_width=True, returned_objects=[], key="budgetmap")
+    st.markdown("#### 🏆 Best-value places within the budget")
+    st.caption("Best value = highest access score for the price (access score ÷ price index). The access score "
+               "ranks every cell by its distance to Ankara and Gölbaşı centres, main roads, health facilities, "
+               "schools and shops. The 10 places are at least 1.5 km apart.")
+    st.dataframe(best, hide_index=True, width="stretch")
+    c1, c2, c3 = st.columns([1, 1, 1.4])
+    pick = c1.selectbox("Use place", best["rank"], format_func=lambda r: f"#{r}")
+    if c2.button("📍 Select it (map & fair-price check)"):
+        r = best[best["rank"] == pick].iloc[0]
+        st.session_state.point = (float(r.lat), float(r.lon))
+        st.success("Selected. Open the Value map or Fair-price check page to see it.")
+    g = GRID.loc[ok, ["lon", "lat"]].assign(value_tl_m2=vals[ok].round(0), access_score=ACCESS[ok].round(0))
+    c3.download_button("⬇️ Affordable cells (CSV)", g.to_csv(index=False).encode(),
+                       f"golbasi_affordable_{int(budget)}TL_{area}m2.csv", "text/csv")
+
+
+def tab_scenario(zoning, area, parcel, vals, med):
+    st.write("What happens to land values if something new is built? Pick a facility and a location; the app "
+             "recalculates the distance features of every cell and predicts the map again with the same model.")
+    c1, c2 = st.columns([1, 1.4])
+    with c1:
+        kind = st.selectbox("New facility", list(FACILITIES) + ["Park"])
+    with c2:
+        loc = choose_location("scen")
+    if kind == "Park":
+        st.info("Our model has no park variable (we did not use distance to parks, see the report), so a park "
+                "cannot change the prediction. Choose another facility.")
+        return
+    if loc is None:
+        return
+    la, lo = loc
+    if cell_at(la, lo) is None:
+        st.warning("This location is outside the Gölbaşı district.")
+        return
+    spec = FACILITIES[kind]
+    x, y = TO_UTM.transform(lo, la)
+    d = np.hypot(GRID.x_utm.values - x, GRID.y_utm.values - y)
+    new = GRID.copy()
+    for col in spec["dist"]:
+        new[col] = np.minimum(new[col].values, d)
+    if spec["service"] and "n_services_2km" in new:
+        new["n_services_2km"] = new["n_services_2km"].values + (d <= 2000)
+    after = predict(new, parcel)
+    chg = (after / vals - 1) * 100
+    moved = np.abs(chg) >= 1
+    i0 = int(np.argmin(d))
+    a, b, c, e = st.columns(4)
+    a.metric("Value at the site", f"{after[i0]:,.0f} TL/m²", f"{chg[i0]:+.1f} %")
+    b.metric("Cells that change ≥ 1 %", f"{moved.sum():,}", f"{moved.sum() * RES * RES / 1e6:,.1f} km²",
+             delta_color="off")
+    c.metric("Median change there", f"{np.median(chg[moved]):+.1f} %" if moved.any() else "0 %")
+    e.metric("New district median", f"{np.nanmedian(after):,.0f} TL/m²", f"{np.nanmedian(after) - med:+,.0f}",
+             delta_color="off")
+    if kind.startswith("Metro"):
+        st.caption("Metro station (proxy): our features have no rail variable, so a station is treated as a new "
+                   "main-road access point plus a shopping/service hub (shops open around stations).")
+    breaks = [-1e9, -10, -2, 2, 10, 25, 50, 1e9]
+    cols = ["#2166ac", "#92c5de", "#f7f7f7", "#fddbc7", "#f4a582", "#d6604d", "#b2182b"]
+    labels = ["< −10 %", "−10 to −2 %", "±2 %", "+2 to +10 %", "+10 to +25 %", "+25 to +50 %", "> +50 %"]
+    url, bounds = overlay_png(to_image(np.where(moved, chg, np.nan)), breaks, cols)
+    m = base_map([la, lo], 11)
+    folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Change in value", opacity=0.85).add_to(m)
+    folium.Marker([la, lo], tooltip=kind, icon=folium.Icon(color="green", icon="plus")).add_to(m)
+    st.markdown("**Change in value (%):** " + " ".join(
+        f"<span style='background:{c};padding:2px 6px;border-radius:3px;font-size:0.8em'>{l}</span>"
+        for c, l in zip(cols, labels)), unsafe_allow_html=True)
+    st_folium(m, height=520, use_container_width=True, returned_objects=[], key="scenmap")
+    st.caption("Tree models change in steps, so the effect is not perfectly smooth, and a facility far from "
+               "everything can have almost no effect. These are model scenarios, not forecasts.")
+    g = GRID[["lon", "lat"]].assign(before_tl_m2=vals.round(0), after_tl_m2=after.round(0), change_pct=chg.round(1))
+    st.download_button("⬇️ Scenario result (CSV)", g[moved].to_csv(index=False).encode(),
+                       "golbasi_facility_scenario.csv", "text/csv")
+
+
+def page_search(zoning, area, parcel):
+    header()
+    st.subheader("🔎 Budget search, best value and scenarios")
+    vals = scenario_values(parcel)
+    med = float(np.nanmedian(vals))
+    t1, t2 = st.tabs(["💰 Budget & best-value search", "🏗️ New facility scenario"])
+    with t1:
+        tab_budget(zoning, area, parcel, vals, med)
+    with t2:
+        tab_scenario(zoning, area, parcel, vals, med)
+    footer()
+
+
+# ---- vector downloads (no extra packages: the shapefile is written by hand)
+def shapefile_zip(df, name):
+    """Point shapefile (.shp/.shx/.dbf/.prj/.cpg, WGS 84) of a table with latitude/longitude, as zip bytes."""
+    import struct
+    import zipfile
+    df = df.reset_index(drop=True)
+    n = len(df)
+    xs, ys = df.longitude.astype(float).values, df.latitude.astype(float).values
+    bbox = (xs.min(), ys.min(), xs.max(), ys.max())
+
+    def _hdr(length_words):
+        return (struct.pack(">7i", 9994, 0, 0, 0, 0, 0, length_words) +
+                struct.pack("<2i4d4d", 1000, 1, *bbox, 0, 0, 0, 0))
+    shp = io.BytesIO(); shx = io.BytesIO()
+    shp.write(_hdr(50 + n * 14)); shx.write(_hdr(50 + n * 4))
+    for i, (x, y) in enumerate(zip(xs, ys)):
+        shx.write(struct.pack(">2i", 50 + i * 14, 10))
+        shp.write(struct.pack(">2i", i + 1, 10) + struct.pack("<i2d", 1, x, y))
+    fields = []
+    for c in df.columns:
+        fname = c[:10].encode("ascii", "ignore")
+        if pd.api.types.is_numeric_dtype(df[c]):
+            fields.append((c, fname, "N", 18, 4))
+        else:
+            w = max(1, min(254, int(df[c].astype(str).str.encode("utf-8").str.len().max())))
+            fields.append((c, fname, "C", w, 0))
+    dbf = io.BytesIO()
+    rec_len = 1 + sum(f[3] for f in fields)
+    dbf.write(struct.pack("<4BIHH20x", 3, 126, 12, 20, n, 33 + 32 * len(fields), rec_len))
+    for _, fname, typ, w, dec in fields:
+        dbf.write(struct.pack("<11sc4xBB14x", fname, typ.encode(), w, dec))
+    dbf.write(b"\r")
+    for r in df.itertuples(index=False):
+        dbf.write(b" ")
+        for v, (_, _, typ, w, dec) in zip(r, fields):
+            if typ == "N":
+                s = "" if pd.isna(v) else f"{float(v):.{dec}f}"
+                dbf.write(s.rjust(w)[:w].encode("ascii"))
+            else:
+                b = ("" if pd.isna(v) else str(v)).encode("utf-8")[:w]
+                dbf.write(b.ljust(w))
+    dbf.write(b"\x1a")
+    prj = ('GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],'
+           'PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]]')
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr(f"{name}.shp", shp.getvalue()); z.writestr(f"{name}.shx", shx.getvalue())
+        z.writestr(f"{name}.dbf", dbf.getvalue()); z.writestr(f"{name}.prj", prj)
+        z.writestr(f"{name}.cpg", "UTF-8")
+    return out.getvalue()
+
+
+def geojson_bytes(df):
+    feats = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": [float(r.longitude), float(r.latitude)]},
+              "properties": {k: (None if pd.isna(v) else (v.item() if hasattr(v, "item") else v))
+                             for k, v in r._asdict().items()}} for r in df.itertuples(index=False)]
+    return json.dumps({"type": "FeatureCollection", "features": feats}, ensure_ascii=False).encode("utf-8")
+
+
+def read_geojson(up):
+    """GeoJSON upload -> table with latitude/longitude (polygon centroid, and m² from the polygon if missing)."""
+    from shapely.ops import transform
+    gj = json.load(up)
+    feats = gj.get("features") if gj.get("type") == "FeatureCollection" else [gj]
+    rows = []
+    for f in feats or []:
+        p = dict(f.get("properties") or {})
+        if f.get("geometry"):
+            g = shape(f["geometry"])
+            if not g.is_empty:
+                c = g if g.geom_type == "Point" else g.representative_point()
+                if p.get("latitude") in (None, ""):
+                    p["latitude"], p["longitude"] = c.y, c.x
+                if g.geom_type in ("Polygon", "MultiPolygon") and p.get("m2") in (None, ""):
+                    p["m2"] = round(transform(TO_UTM.transform, g).area, 1)
+        rows.append(p)
+    return pd.DataFrame(rows)
+
+
 # ---- upload / validate / retrain
 REQUIRED = ["latitude", "longitude", "fiyat_tl", "m2", "imar_durumu"]
 OPTIONAL = ["kaks_emsal", "gabari", "tapu_durumu", "kimden", "ilan_tarihi", "mahalle"]
@@ -515,19 +789,27 @@ def spatial_cv(X, y, xs, ys):
 def page_upload():
     header()
     st.subheader("📤 Upload new listings · validate · predict · retrain")
-    st.write("Upload a CSV with your own listings. Required columns: "
+    st.write("Upload a CSV or GeoJSON with your own listings. Required columns: "
              f"`{'`, `'.join(REQUIRED)}`; optional: `{'`, `'.join(OPTIONAL)}`. "
              "Zoning values: Tarla, Villa, Konut, Ticari, Bağ & Bahçe. Do **not** include seller names or phone numbers.")
     tmpl = pd.DataFrame([{"latitude": 39.79, "longitude": 32.80, "fiyat_tl": 3_000_000, "m2": 1000,
                           "imar_durumu": "Tarla", "kaks_emsal": 0.05, "gabari": 6.5, "tapu_durumu": "Müstakil Tapu",
                           "kimden": "Emlak Ofisinden", "ilan_tarihi": "2026-12-14", "mahalle": "Örnek"}])
-    st.download_button("⬇️ Download a template CSV", tmpl.to_csv(index=False).encode(), "upload_template.csv", "text/csv")
-    up = st.file_uploader("Upload CSV", type=["csv"])
+    t1, t2 = st.columns(2)
+    t1.download_button("⬇️ Download a template CSV", tmpl.to_csv(index=False).encode(), "upload_template.csv", "text/csv")
+    t2.download_button("⬇️ Download a template GeoJSON", geojson_bytes(tmpl), "upload_template.geojson",
+                       "application/geo+json")
+    st.caption("GeoJSON: points or parcel polygons with the same properties. For a polygon the centroid is used as "
+               "the location, and m² is calculated from the polygon if it is not given.")
+    up = st.file_uploader("Upload CSV or GeoJSON", type=["csv", "geojson", "json"])
     if not up:
         footer()
         return
     try:
-        raw = pd.read_csv(up, sep=None, engine="python")
+        if up.name.lower().endswith((".geojson", ".json")):
+            raw = read_geojson(up)
+        else:
+            raw = pd.read_csv(up, sep=None, engine="python")
     except Exception as e:
         st.error(f"Could not read the file: {e}")
         footer()
@@ -604,6 +886,7 @@ Jun–Nov 2026, ESA WorldCover built-up and cropland share within 500 m, VIIRS n
 **Models:** Random Forest, XGBoost and LightGBM, tuned with random search; evaluated with **spatial block
 cross-validation** ({INFO['cv']}). Best model: **{INFO['best_model']}**.
 **Map:** values predicted on a 30 m grid (the app uses a 90 m version) for a typical parcel; the sidebar changes the parcel (scenarios).
+**Decision support:** value-class filter, budget and best-value search, and "new facility" scenarios (hospital, school, shop, road, metro proxy).
 """)
     st.markdown("#### Model performance (spatial block CV)")
     st.dataframe(pd.DataFrame(INFO["metrics_spatial_cv"]).round(3), hide_index=True, width="stretch")
@@ -631,19 +914,30 @@ cross-validation** ({INFO['cv']}). Best model: **{INFO['best_model']}**.
     tif = ROOT / "outputs/value_map_30m.tif"
     if tif.exists():
         c3.download_button("30 m value map (GeoTIFF)", tif.read_bytes(), "value_map_30m.tif", "image/tiff")
+    pts = LISTINGS[[c for c in ["point_id", "mahalle", "imar_durumu", "m2", "fiyat_tl", "unit_tl_m2", "kaks_emsal",
+                                "gabari", "tapu_durumu", "kimden", "ilan_tarihi", "latitude", "longitude"]
+                    if c in LISTINGS]]
+    c4, c5, c6 = st.columns(3)
+    c4.download_button("Listings – value_points.shp (zipped shapefile)", shapefile_zip(pts, "value_points"),
+                       "value_points_shp.zip", "application/zip")
+    c5.download_button("Listings (GeoJSON)", geojson_bytes(pts), "value_points.geojson", "application/geo+json")
+    c6.download_button("District boundary (GeoJSON)", (ROOT / "outputs/golbasi_boundary.geojson").read_bytes(),
+                       "golbasi_boundary.geojson", "application/geo+json")
     footer()
 
 
 # ----------------------------------------------------------------- navigation
 st.sidebar.markdown("## 🗺️ Gölbaşı Land Value")
 st.sidebar.caption("\n\n".join(AUTHORS))
-page = st.sidebar.radio("Page", ["🗺️ Value map", "⚖️ Fair-price check", "📍 Listings", "📤 Upload & retrain",
-                                 "ℹ️ About & downloads"])
+page = st.sidebar.radio("Page", ["🗺️ Value map", "⚖️ Fair-price check", "🔎 Budget search & scenarios",
+                                 "📍 Listings", "📤 Upload & retrain", "ℹ️ About & downloads"])
 zoning, area, parcel = parcel_settings()
 if page.startswith("🗺️"):
     page_map(zoning, area, parcel)
 elif page.startswith("⚖️"):
     page_fair(zoning, area, parcel)
+elif page.startswith("🔎"):
+    page_search(zoning, area, parcel)
 elif page.startswith("📍"):
     page_listings()
 elif page.startswith("📤"):
