@@ -1,0 +1,17 @@
+[theme]
+base = "light"
+primaryColor = "#B4235A"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#EDF3F3"
+textColor = "#14292E"
+linkColor = "#1F6F7B"
+borderColor = "#C9D8D9"
+baseRadius = "6px"
+font = "Overpass:https://fonts.googleapis.com/css2?family=Overpass:wght@400;500;600;700;800&display=swap, sans-serif"
+
+[theme.sidebar]
+backgroundColor = "#0E3B43"
+secondaryBackgroundColor = "#17505A"
+textColor = "#F2F8F8"
+borderColor = "#3B7680"
+primaryColor = "#F07BA5"

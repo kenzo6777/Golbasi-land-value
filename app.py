@@ -50,6 +50,44 @@ DISCLAIMER = (
 
 st.set_page_config(page_title="Gölbaşı Land Value", page_icon="🗺️", layout="wide")
 
+# ----------------------------------------------------------------- look (colours and font: .streamlit/config.toml)
+LAKE, WATER, FLOWER, INK = "#0E3B43", "#1F6F7B", "#B4235A", "#14292E"   # Lake Mogan + the yanardöner flower
+st.markdown("""<style>
+[data-testid="stMainBlockContainer"]{padding-top:3.6rem;padding-bottom:3rem;max-width:1500px}
+[data-testid="stMain"] h3{font-weight:700;letter-spacing:-.01em;padding-top:.4rem}
+[data-testid="stMain"] h4{font-weight:700;padding-top:.6rem}
+/* banner */
+.band{display:flex;align-items:center;justify-content:space-between;gap:2rem;background:#0E3B43;color:#fff;
+  border-radius:10px;padding:1rem 2rem;margin-bottom:1rem}
+.band .t{font-size:1.65rem;line-height:1.22;font-weight:800;letter-spacing:-.015em;max-width:26em;margin:0 0 .6rem;
+  text-wrap:balance}
+.band .m{font-size:.9rem;line-height:1.5;color:#C6DEE0;margin:0}
+.band figure{margin:0;flex:none;text-align:center;font-size:.78rem;color:#C6DEE0}
+.band img{height:138px;display:block;margin:0 auto .2rem}
+@media (max-width:760px){.band{padding:1rem 1.1rem}.band .t{font-size:1.2rem}.band figure{display:none}}
+/* page menu */
+.st-key-nav [role="radiogroup"]{gap:2px;width:100%}
+.st-key-nav,.st-key-nav [data-testid="stRadio"]{width:100%!important}
+.st-key-nav [role="radiogroup"] label{width:100%;padding:.5rem .7rem;border-radius:6px;margin:0;cursor:pointer}
+.st-key-nav [role="radiogroup"] label>div>div:first-child:not([data-testid]){display:none}
+.st-key-nav [role="radiogroup"] label:hover{background:rgba(127,190,198,.18)}
+.st-key-nav [role="radiogroup"] label:has(input:checked){background:#B4235A;color:#fff}
+.st-key-nav [role="radiogroup"] label:has(input:checked) p{font-weight:700;color:#fff}
+.st-key-nav [role="radiogroup"] label:has(input:focus-visible){outline:2px solid #F7B6CD;outline-offset:1px}
+[data-testid="stSidebar"] .brand{font-size:1.6rem;font-weight:800;line-height:1.1;margin:0 0 .6rem}
+/* maps, result panel, legend */
+[data-testid="stMain"] iframe{border-radius:8px;border:1px solid #C9D8D9}
+.st-key-result{background:#EDF3F3;border-radius:8px;padding:1.1rem 1.2rem 1.3rem}
+[data-testid="stMetricValue"]{font-weight:700;font-size:1.7rem;font-variant-numeric:tabular-nums}
+.st-key-result [data-testid="stMetric"]:first-of-type [data-testid="stMetricValue"]{color:#B4235A}
+.leg{display:flex;margin:.1rem 0 .7rem}
+.leg div{flex:1;min-width:0;font-size:.78rem;line-height:1.3;font-variant-numeric:tabular-nums}
+.leg i{display:block;height:14px;margin-bottom:.25rem}
+.leg div:first-child i{border-radius:4px 0 0 4px}.leg div:last-child i{border-radius:0 4px 4px 0}
+.legt{font-size:.875rem;font-weight:600;margin:0 0 .3rem}
+</style>""", unsafe_allow_html=True)
+
+
 
 # ----------------------------------------------------------------- data
 @st.cache_resource
@@ -94,9 +132,39 @@ if "point" not in st.session_state:
 
 
 # ----------------------------------------------------------------- shared helpers
+@st.cache_data
+def district_svg():
+    """Small map for the banner: the real district outline with every listing coloured by its price per m²."""
+    from shapely.ops import transform
+    g = transform(TO_UTM.transform, BOUNDARY).simplify(150)
+    x0, y0, x1, y1 = g.bounds
+    k = 300 / (y1 - y0)
+    parts = list(getattr(g, "geoms", [g]))
+    path = "".join("M" + "L".join(f"{(x - x0) * k:.1f},{(y1 - y) * k:.1f}" for x, y in p.exterior.coords) + "Z"
+                   for p in parts)
+    ramp = ["#FFF3D6", "#FFD0A6", "#FF9E8F", "#F4699B", "#D92E77"]
+    df = LISTINGS.sort_values("unit_tl_m2")
+    cls = np.minimum((df.unit_tl_m2.rank(pct=True) * 5).astype(int), 4)
+    xs, ys = TO_UTM.transform(df.longitude.values, df.latitude.values)
+    dots = "".join(f"<circle cx='{(x - x0) * k:.1f}' cy='{(y1 - y) * k:.1f}' r='4.2' fill='{ramp[c]}'/>"
+                   for x, y, c, la, lo in zip(xs, ys, cls, df.latitude, df.longitude)
+                   if BOUNDARY_P.contains(Point(lo, la)))
+    svg = (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='-3 -3 {(x1 - x0) * k + 6:.0f} 306'>"
+           f"<path d='{path}' fill='#1C5C67' stroke='#8FC3CA' stroke-width='2'/>{dots}</svg>")
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
 def header():
-    st.markdown(f"### {TITLE}")
-    st.caption(f"👥 {' · '.join(AUTHORS)}  \n📚 {COURSE}")
+    course, uni, sup = COURSE.split(" · ")
+    st.markdown(f"<div class='band'><div><p class='t'>{TITLE}</p><p class='m'>{' and '.join(AUTHORS)}</p>"
+                f"<p class='m'>{course}, {uni}</p><p class='m'>{sup}</p></div>"
+                f"<figure><img src='{district_svg()}' alt='Map of Gölbaşı district with the listings'>"
+                f"Land listings, pale to pink = low to high price</figure></div>", unsafe_allow_html=True)
+
+
+def legend(title, cols, labels):
+    cells = "".join(f"<div><i style='background:{c}'></i>{l}</div>" for c, l in zip(cols, labels))
+    st.markdown(f"<p class='legt'>{title}</p><div class='leg'>{cells}</div>", unsafe_allow_html=True)
 
 
 def footer():
@@ -107,7 +175,7 @@ def footer():
 
 def parcel_settings():
     """Sidebar: the parcel / scenario used for the map, click-for-value and fair-price check."""
-    st.sidebar.markdown("### 🏷️ Parcel / scenario")
+    st.sidebar.markdown("### Parcel / scenario")
     zoning = st.sidebar.selectbox("Zoning (imar)", ZONINGS, help=ZONING_HELP)
     area = st.sidebar.number_input("Parcel area (m²)", 50, 200_000, 1000, step=50)
     prof = PROFILES[zoning]
@@ -205,9 +273,10 @@ def cell_at(lat, lon):
 
 def base_map(center=None, zoom=10):
     c = center or [BOUNDARY.centroid.y, BOUNDARY.centroid.x]
-    m = folium.Map(location=c, zoom_start=zoom, tiles="OpenStreetMap", control_scale=True)
+    m = folium.Map(location=c, zoom_start=zoom, tiles=None, control_scale=True)
+    folium.TileLayer("OpenStreetMap", name="Street map", opacity=0.6).add_to(m)
     folium.GeoJson(BOUNDARY_GJ, name="Gölbaşı boundary",
-                   style_function=lambda _: {"color": "black", "weight": 2, "fill": False}).add_to(m)
+                   style_function=lambda _: {"color": LAKE, "weight": 2.5, "fill": False}).add_to(m)
     Fullscreen().add_to(m)
     return m
 
@@ -223,17 +292,15 @@ MAHALLE = (LISTINGS.groupby("mahalle")[["latitude", "longitude"]].median().sort_
 # ----------------------------------------------------------------- pages
 def page_map(zoning, area, parcel):
     header()
-    st.subheader("🗺️ Value map, click-for-value and price index")
+    st.subheader("Value map and price index")
     vals = scenario_values(parcel)
     med = float(np.nanmedian(vals))
 
-    c1, c2, c3 = st.columns([1.2, 1.2, 1])
+    c1, c2, c4, c3 = st.columns([1.8, .9, 1, 1.05])
     kind = c1.radio("Show", ["Value (TL/m²)", "Price index (median = 100)"], horizontal=True)
-    with c2:
-        options = ["—"] + list(MAHALLE.index)
-        mh = st.selectbox("🔎 Search a mahalle", options)
-        coords = st.text_input("…or type coordinates (lat, lon)", placeholder="39.79, 32.80")
-    show_pts = c3.checkbox("Show listings", True)
+    show_pts = c1.checkbox("Show listings", True)
+    mh = c2.selectbox("Search a mahalle", ["—"] + list(MAHALLE.index))
+    coords = c4.text_input("Or type coordinates (lat, lon)", placeholder="39.79, 32.80")
     c3.metric("Median of this map", f"{med:,.0f} TL/m²", help=f"{zoning}, {area:,} m² parcel")
 
     center, zoom = None, 10
@@ -249,7 +316,7 @@ def page_map(zoning, area, parcel):
 
     plot = vals / med * 100 if kind.startswith("Price") else vals
     breaks, cols, labels = classes("index" if kind.startswith("Price") else "value", plot)
-    picked = st.multiselect("🎚️ Value-class filter – show only these classes (empty = all)", labels,
+    picked = st.pills("Value-class filter: show only these classes (none selected = all)", labels, selection_mode="multi",
                             help="Hide every cell that is not in the selected value classes")
     shown = plot
     if picked:
@@ -265,7 +332,7 @@ def page_map(zoning, area, parcel):
         fg = folium.FeatureGroup("Listings (asking prices)")
         for r in LISTINGS.itertuples():
             folium.CircleMarker([r.latitude, r.longitude], radius=4, color="white", weight=1, fill=True,
-                                fill_color="black", fill_opacity=0.8,
+                                fill_color=LAKE, fill_opacity=0.8,
                                 tooltip=f"{r.mahalle}: {r.unit_tl_m2:,.0f} TL/m² · {r.imar_durumu} · {r.m2:,.0f} m²"
                                 ).add_to(fg)
         fg.add_to(m)
@@ -273,23 +340,20 @@ def page_map(zoning, area, parcel):
         folium.Marker(st.session_state.point, icon=folium.Icon(color="red", icon="map-marker")).add_to(m)
     folium.LayerControl(collapsed=True).add_to(m)
 
-    left, right = st.columns([2.2, 1])
+    left, right = st.columns([2.3, 1])
     with left:
         unit = "index" if kind.startswith("Price") else "TL/m²"
-        st.markdown("**Legend (" + unit + "):** " + " ".join(
-            f"<span style='background:{c};color:{'white' if i >= len(cols) // 2 else 'black'};padding:2px 6px;"
-            f"border-radius:3px;font-size:0.8em'>{l}</span>" for i, (c, l) in enumerate(zip(cols, labels))),
-            unsafe_allow_html=True)
+        legend(f"Legend ({unit})", cols, labels)
         out = st_folium(m, height=620, use_container_width=True, returned_objects=["last_clicked"], key="valuemap")
     if out and out.get("last_clicked"):
         p = (out["last_clicked"]["lat"], out["last_clicked"]["lng"])
         if p != st.session_state.get("last_click"):
             st.session_state.last_click = st.session_state.point = p
             st.rerun()
-    with right:
-        st.markdown("#### 📍 Value at the selected point")
+    with right, st.container(key="result"):
+        st.markdown("#### Selected point")
         if not st.session_state.point:
-            st.info("Click anywhere inside the black boundary, or search a mahalle / coordinates.")
+            st.info("Click anywhere inside the district outline, or search a mahalle / coordinates.")
         else:
             la, lo = st.session_state.point
             cell = cell_at(la, lo)
@@ -309,10 +373,12 @@ def page_map(zoning, area, parcel):
                 d = np.hypot(LISTINGS.latitude - la, (LISTINGS.longitude - lo) * np.cos(np.radians(la))) * 111_000
                 near = LISTINGS.assign(distance_km=(d / 1000).round(2)).nsmallest(3, "distance_km")
                 st.markdown("**Nearest listings**")
-                st.dataframe(near[["mahalle", "imar_durumu", "m2", "unit_tl_m2", "distance_km"]],
-                             hide_index=True, width="stretch")
+                st.dataframe(near[["mahalle", "unit_tl_m2", "distance_km", "imar_durumu", "m2"]].rename(
+                             columns={"unit_tl_m2": "TL/m²", "distance_km": "km", "imar_durumu": "zoning", "m2": "m²"}),
+                             hide_index=True, width="stretch",
+                             column_config={"TL/m²": st.column_config.NumberColumn(format="%.0f")})
 
-    st.markdown("#### ⬇️ Download this scenario")
+    st.markdown("#### Download this scenario")
     g = GRID[["lon", "lat", "x_utm", "y_utm"]].assign(value_tl_m2=np.round(vals, 0),
                                                      price_index=np.round(vals / med * 100, 1))
     d1, d2 = st.columns(2)
@@ -336,12 +402,14 @@ def geotiff_bytes(img):
 
 def page_fair(zoning, area, parcel):
     header()
-    st.subheader("⚖️ Fair-price check")
+    st.subheader("Fair-price check")
     st.write(f"Compare an asking price with the model estimate. A price within **±{FAIR_BAND:.0%}** of the "
              "estimate is called *fair*. Parcel type and size come from the sidebar.")
     c1, c2 = st.columns(2)
     with c1:
-        how = st.radio("Location", ["Point selected on the map", "Mahalle", "Coordinates"], horizontal=True)
+        how = st.radio("Location", ["Point selected on the map", "Mahalle", "Coordinates"], horizontal=True,
+                       index=0 if st.session_state.point else 1)
+        la = lo = None
         if how == "Mahalle" and len(MAHALLE):
             mh = st.selectbox("Mahalle", list(MAHALLE.index))
             la, lo = map(float, MAHALLE.loc[mh, ["latitude", "longitude"]])
@@ -350,13 +418,15 @@ def page_fair(zoning, area, parcel):
             lo = st.number_input("Longitude", 32.0, 33.5, 32.80, 0.001, format="%.5f")
         else:
             if not st.session_state.point:
-                st.info("No point selected yet – click on the map page first, or choose Mahalle / Coordinates.")
-                footer()
-                return
-            la, lo = st.session_state.point
-            st.caption(f"Selected point: {la:.5f}, {lo:.5f}")
+                st.info("No point selected yet. Click on the Value map page first, or choose Mahalle / Coordinates.")
+            else:
+                la, lo = st.session_state.point
+                st.caption(f"Selected point: {la:.5f}, {lo:.5f}")
     with c2:
         asking = st.number_input("Asking price (TL, total)", 0, 2_000_000_000, 2_500_000, step=50_000)
+    if la is None:
+        footer()
+        return
     cell = cell_at(la, lo)
     if cell is None:
         st.warning("This location is outside the Gölbaşı district.")
@@ -370,22 +440,26 @@ def page_fair(zoning, area, parcel):
     b.metric("Asking price", tl(asking), f"{asking / area:,.0f} TL/m²", delta_color="off")
     c.metric("Difference", f"{diff:+.0%}")
     if abs(diff) <= FAIR_BAND:
-        st.success(f"✅ **Fair** – the asking price is within ±{FAIR_BAND:.0%} of the estimate.")
+        st.success(f"**Fair** – the asking price is within ±{FAIR_BAND:.0%} of the estimate.")
     elif diff > 0:
-        st.error(f"🔺 **Above the estimate** by {diff:.0%} – possibly overpriced. Check what justifies it "
+        st.error(f"**Above the estimate** by {diff:.0%} – possibly overpriced. Check what justifies it "
                  "(view, road frontage, permits, infrastructure).")
     else:
-        st.warning(f"🔻 **Below the estimate** by {-diff:.0%} – possibly a bargain, or there is a reason "
+        st.warning(f"**Below the estimate** by {-diff:.0%} – possibly a bargain, or there is a reason "
                    "(shared title, no access, legal issues). Check carefully.")
-    fig, ax = plt.subplots(figsize=(7, 1.4))
-    ax.axvspan(est_total * (1 - FAIR_BAND), est_total * (1 + FAIR_BAND), color="#b7e4c7", label="fair band ±15 %")
-    ax.axvspan(est_total * np.exp(-RESID_SD), est_total * np.exp(RESID_SD), color="#e9ecef", zorder=0,
-               label="typical model error")
-    ax.axvline(est_total, color="k", lw=2, label="estimate")
-    ax.axvline(asking, color="red", lw=2, label="asking")
-    ax.set_yticks([]); ax.legend(fontsize=7, ncol=4, loc="upper center", bbox_to_anchor=(0.5, 1.6))
+    fig, ax = plt.subplots(figsize=(11, 1.9))
+    ax.barh(0, est_total * (np.exp(RESID_SD) - np.exp(-RESID_SD)), left=est_total * np.exp(-RESID_SD), height=0.5,
+            color="#D6E4E5", label="typical model error")
+    ax.barh(0, est_total * 2 * FAIR_BAND, left=est_total * (1 - FAIR_BAND), height=0.5, color="#6FB0B9",
+            label="fair band ±15 %")
+    ax.plot([est_total] * 2, [-0.36, 0.36], color=LAKE, lw=3, label="estimate")
+    ax.plot([asking] * 2, [-0.36, 0.36], color=FLOWER, lw=3, label="asking price")
+    ax.set_ylim(-0.45, 0.45); ax.set_yticks([]); ax.spines[["left", "right", "top"]].set_visible(False)
+    ax.spines["bottom"].set_color("#9FB6B8"); ax.tick_params(colors=INK, labelsize=9)
+    ax.legend(fontsize=9, ncol=4, loc="lower left", bbox_to_anchor=(0, 1.0), frameon=False, borderaxespad=0)
     ax.xaxis.set_major_formatter(lambda v, _: f"{v / 1e6:.1f} M")
-    ax.set_xlabel("TL")
+    ax.set_xlabel("Total price (TL)", color=INK, fontsize=9)
+    fig.tight_layout()
     st.pyplot(fig, width="stretch")
     plt.close(fig)
     st.caption(f"Note: the model's typical error ({np.exp(RESID_SD) - 1:.0%}) is larger than the ±15 % band, "
@@ -395,7 +469,7 @@ def page_fair(zoning, area, parcel):
 
 def page_listings():
     header()
-    st.subheader("📍 Listings – search and filters")
+    st.subheader("Listings – search and filters")
     df = LISTINGS.copy()
     c1, c2, c3, c4 = st.columns(4)
     imars = c1.multiselect("Zoning", sorted(df.imar_durumu.dropna().unique()))
@@ -404,7 +478,7 @@ def page_listings():
     pr = c3.slider("Price (TL/m²)", lo_p, hi_p, (lo_p, hi_p), step=50.0)
     lo_a, hi_a = float(df.m2.min()), float(df.m2.max())
     ar = c4.slider("Area (m²)", lo_a, hi_a, (lo_a, hi_a), step=50.0)
-    text = st.text_input("🔎 Search (mahalle, zoning, title type …)")
+    text = st.text_input("Search (mahalle, zoning, title type …)")
     if imars:
         df = df[df.imar_durumu.isin(imars)]
     if mhs:
@@ -429,7 +503,7 @@ def page_listings():
         cols = [c for c in ["point_id", "mahalle", "imar_durumu", "m2", "fiyat_tl", "unit_tl_m2", "kaks_emsal",
                             "gabari", "tapu_durumu", "kimden", "ilan_tarihi", "latitude", "longitude"] if c in df]
         st.dataframe(df[cols], hide_index=True, width="stretch")
-        st.download_button("⬇️ Download filtered listings (CSV)", df[cols].to_csv(index=False).encode(),
+        st.download_button("Download filtered listings (CSV)", df[cols].to_csv(index=False).encode(),
                            "golbasi_listings_filtered.csv", "text/csv")
     footer()
 
@@ -529,23 +603,23 @@ def tab_budget(zoning, area, parcel, vals, med):
     folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Affordable cells", opacity=0.85).add_to(m)
     for r in best.itertuples():
         folium.Marker([r.lat, r.lon], tooltip=f"#{r.rank} {r._2}: {r._5:,.0f} TL/m²",
-                      icon=folium.DivIcon(html=f"<div style='background:#1b7837;color:white;border-radius:50%;"
+                      icon=folium.DivIcon(html=f"<div style='background:#0E3B43;color:white;border-radius:50%;"
                                                f"width:22px;height:22px;text-align:center;font-weight:bold;"
                                                f"line-height:22px;border:2px solid white'>{r.rank}</div>")).add_to(m)
     st_folium(m, height=520, use_container_width=True, returned_objects=[], key="budgetmap")
-    st.markdown("#### 🏆 Best-value places within the budget")
+    st.markdown("#### Best-value places within the budget")
     st.caption("Best value = highest access score for the price (access score ÷ price index). The access score "
                "ranks every cell by its distance to Ankara and Gölbaşı centres, main roads, health facilities, "
                "schools and shops. The 10 places are at least 1.5 km apart.")
     st.dataframe(best, hide_index=True, width="stretch")
     c1, c2, c3 = st.columns([1, 1, 1.4])
     pick = c1.selectbox("Use place", best["rank"], format_func=lambda r: f"#{r}")
-    if c2.button("📍 Select it (map & fair-price check)"):
+    if c2.button("Select it (map & fair-price check)"):
         r = best[best["rank"] == pick].iloc[0]
         st.session_state.point = (float(r.lat), float(r.lon))
         st.success("Selected. Open the Value map or Fair-price check page to see it.")
     g = GRID.loc[ok, ["lon", "lat"]].assign(value_tl_m2=vals[ok].round(0), access_score=ACCESS[ok].round(0))
-    c3.download_button("⬇️ Affordable cells (CSV)", g.to_csv(index=False).encode(),
+    c3.download_button("Affordable cells (CSV)", g.to_csv(index=False).encode(),
                        f"golbasi_affordable_{int(budget)}TL_{area}m2.csv", "text/csv")
 
 
@@ -596,23 +670,21 @@ def tab_scenario(zoning, area, parcel, vals, med):
     m = base_map([la, lo], 11)
     folium.raster_layers.ImageOverlay(url, bounds=bounds, name="Change in value", opacity=0.85).add_to(m)
     folium.Marker([la, lo], tooltip=kind, icon=folium.Icon(color="green", icon="plus")).add_to(m)
-    st.markdown("**Change in value (%):** " + " ".join(
-        f"<span style='background:{c};padding:2px 6px;border-radius:3px;font-size:0.8em'>{l}</span>"
-        for c, l in zip(cols, labels)), unsafe_allow_html=True)
+    legend("Change in value (%)", cols, labels)
     st_folium(m, height=520, use_container_width=True, returned_objects=[], key="scenmap")
     st.caption("Tree models change in steps, so the effect is not perfectly smooth, and a facility far from "
                "everything can have almost no effect. These are model scenarios, not forecasts.")
     g = GRID[["lon", "lat"]].assign(before_tl_m2=vals.round(0), after_tl_m2=after.round(0), change_pct=chg.round(1))
-    st.download_button("⬇️ Scenario result (CSV)", g[moved].to_csv(index=False).encode(),
+    st.download_button("Scenario result (CSV)", g[moved].to_csv(index=False).encode(),
                        "golbasi_facility_scenario.csv", "text/csv")
 
 
 def page_search(zoning, area, parcel):
     header()
-    st.subheader("🔎 Budget search, best value and scenarios")
+    st.subheader("Budget search, best value and scenarios")
     vals = scenario_values(parcel)
     med = float(np.nanmedian(vals))
-    t1, t2 = st.tabs(["💰 Budget & best-value search", "🏗️ New facility scenario"])
+    t1, t2 = st.tabs(["Budget & best-value search", "New facility scenario"])
     with t1:
         tab_budget(zoning, area, parcel, vals, med)
     with t2:
@@ -788,7 +860,7 @@ def spatial_cv(X, y, xs, ys):
 
 def page_upload():
     header()
-    st.subheader("📤 Upload new listings · validate · predict · retrain")
+    st.subheader("Upload listings, get predictions and retrain")
     st.write("Upload a CSV or GeoJSON with your own listings. Required columns: "
              f"`{'`, `'.join(REQUIRED)}`; optional: `{'`, `'.join(OPTIONAL)}`. "
              "Zoning values: Tarla, Villa, Konut, Ticari, Bağ & Bahçe. Do **not** include seller names or phone numbers.")
@@ -796,8 +868,8 @@ def page_upload():
                           "imar_durumu": "Tarla", "kaks_emsal": 0.05, "gabari": 6.5, "tapu_durumu": "Müstakil Tapu",
                           "kimden": "Emlak Ofisinden", "ilan_tarihi": "2026-12-14", "mahalle": "Örnek"}])
     t1, t2 = st.columns(2)
-    t1.download_button("⬇️ Download a template CSV", tmpl.to_csv(index=False).encode(), "upload_template.csv", "text/csv")
-    t2.download_button("⬇️ Download a template GeoJSON", geojson_bytes(tmpl), "upload_template.geojson",
+    t1.download_button("Download a template CSV", tmpl.to_csv(index=False).encode(), "upload_template.csv", "text/csv")
+    t2.download_button("Download a template GeoJSON", geojson_bytes(tmpl), "upload_template.geojson",
                        "application/geo+json")
     st.caption("GeoJSON: points or parcel polygons with the same properties. For a polygon the centroid is used as "
                "the location, and m² is calculated from the polygon if it is not given.")
@@ -835,10 +907,10 @@ def page_upload():
     st.markdown("#### Predictions for the uploaded listings")
     st.dataframe(ok[REQUIRED + ["asking_tl_m2", "predicted_tl_m2", "difference_%", "verdict"]],
                  hide_index=True, width="stretch")
-    st.download_button("⬇️ Download predictions (CSV)", ok.to_csv(index=False).encode(), "uploaded_predictions.csv",
+    st.download_button("Download predictions (CSV)", ok.to_csv(index=False).encode(), "uploaded_predictions.csv",
                        "text/csv")
 
-    st.markdown("#### 🔁 Retrain the model with these listings")
+    st.markdown("#### Retrain the model with these listings")
     st.caption(f"The {INFO['best_model']} model is trained again on the original {INFO['n_listings']} listings + "
                f"{len(ok)} new ones, with the same settings, and tested with 5 km spatial block cross-validation.")
     if st.button("Retrain now", type="primary"):
@@ -864,8 +936,8 @@ def page_upload():
             st.session_state.model, st.session_state.model_name = st.session_state.retrained, "retrained (session)"
             st.rerun()
         buf = io.BytesIO(); joblib.dump(st.session_state.retrained, buf)
-        c2.download_button("⬇️ Retrained model (.joblib)", buf.getvalue(), "retrained_model.joblib")
-        c3.download_button("⬇️ Combined training data (CSV)", st.session_state.combined.to_csv(index=False).encode(),
+        c2.download_button("Retrained model (.joblib)", buf.getvalue(), "retrained_model.joblib")
+        c3.download_button("Combined training data (CSV)", st.session_state.combined.to_csv(index=False).encode(),
                            "combined_training_data.csv", "text/csv")
     if st.session_state.model is not model0 and st.button("Go back to the original model"):
         st.session_state.model, st.session_state.model_name = model0, f"{INFO['best_model']} (original)"
@@ -875,7 +947,7 @@ def page_upload():
 
 def page_about():
     header()
-    st.subheader("ℹ️ Method, results and downloads")
+    st.subheader("Method, results and downloads")
     st.markdown(f"""
 **Study area:** Gölbaşı district, Ankara (FAO GAUL boundary), UTM 36N (EPSG:32636).
 **Data:** {INFO['n_listings']} land listings (asking prices) collected manually from public online ads, Nov–Dec 2026.
@@ -904,9 +976,9 @@ cross-validation** ({INFO['cv']}). Best model: **{INFO['best_model']}**.
             col.image(str(ROOT / "outputs" / f), caption=t, width="stretch")
     dd = ROOT / "outputs/data_dictionary.md"
     if dd.exists():
-        with st.expander("📖 Data dictionary"):
+        with st.expander("Data dictionary"):
             st.markdown(dd.read_text(encoding="utf-8"))
-    st.markdown("#### ⬇️ Downloads")
+    st.markdown("#### Downloads")
     c1, c2, c3 = st.columns(3)
     c1.download_button("Regression dataset (CSV)", (ROOT / "outputs/regression_dataset.csv").read_bytes(),
                        "regression_dataset.csv", "text/csv")
@@ -927,20 +999,16 @@ cross-validation** ({INFO['cv']}). Best model: **{INFO['best_model']}**.
 
 
 # ----------------------------------------------------------------- navigation
-st.sidebar.markdown("## 🗺️ Gölbaşı Land Value")
-st.sidebar.caption("\n\n".join(AUTHORS))
-page = st.sidebar.radio("Page", ["🗺️ Value map", "⚖️ Fair-price check", "🔎 Budget search & scenarios",
-                                 "📍 Listings", "📤 Upload & retrain", "ℹ️ About & downloads"])
+st.sidebar.markdown("<p class='brand'>Gölbaşı<br>Land Value</p>", unsafe_allow_html=True)
+PAGES = {
+    "Value map": (":material/map:", lambda: page_map(zoning, area, parcel)),
+    "Fair-price check": (":material/balance:", lambda: page_fair(zoning, area, parcel)),
+    "Budget search & scenarios": (":material/search:", lambda: page_search(zoning, area, parcel)),
+    "Listings": (":material/location_on:", page_listings),
+    "Upload & retrain": (":material/upload_file:", page_upload),
+    "About & downloads": (":material/info:", page_about),
+}
+page = st.sidebar.radio("Page", list(PAGES), key="nav", label_visibility="collapsed",
+                        format_func=lambda p: f"{PAGES[p][0]} {p}")
 zoning, area, parcel = parcel_settings()
-if page.startswith("🗺️"):
-    page_map(zoning, area, parcel)
-elif page.startswith("⚖️"):
-    page_fair(zoning, area, parcel)
-elif page.startswith("🔎"):
-    page_search(zoning, area, parcel)
-elif page.startswith("📍"):
-    page_listings()
-elif page.startswith("📤"):
-    page_upload()
-else:
-    page_about()
+PAGES[page][1]()
