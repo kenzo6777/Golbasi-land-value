@@ -16,7 +16,7 @@ Supervisor: Dr. Öğr. Üyesi Sohaib K. M. Abujayyab
 ## What it does
 The project predicts the land price per m² (TL/m²) anywhere in Gölbaşı from listing data, OpenStreetMap distances and
 Google Earth Engine satellite layers, and publishes the result as an interactive Streamlit app (click-for-value,
-"Why this price?" reasons for every estimate, fair-price check ±15 %, search, filters, scenarios, price-index map, upload/validate, retrain, downloads).
+"Why this price?" reasons for every estimate, fair-price check ±15 %, search, filters, scenarios, price-index map, upload/validate, retrain, downloads, and a guide page for first-time visitors).
 
 ## Pipeline
 | Step | Script | Output |

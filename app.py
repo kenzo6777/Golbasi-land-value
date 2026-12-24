@@ -196,6 +196,26 @@ body:has([data-testid="stToolbarActions"]:empty) .st-key-lang{right:3.7rem}     
   border:solid #1F6F7B;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .reasons details[open] summary .n::after{transform:rotate(-135deg);margin-bottom:-.05em}
 .stMarkdown .reasons .note{font-size:.88rem;line-height:1.45;color:#4A6267;margin-top:.6rem;max-width:52em}
+/* guide page */
+.guide{max-width:60rem}
+.stMarkdown .guide h2{font-size:2rem;line-height:1.1;color:#0E3B43;margin:1.6rem 0 .5rem;padding:0}
+.stMarkdown .guide p,.stMarkdown .guide li{font-size:1.05rem;line-height:1.5}
+.guide ol{padding-left:1.4rem}
+.guide table{width:100%;border-collapse:collapse;margin:.3rem 0 1rem}
+.guide :is(td,th){border:0;border-bottom:1px solid #D7E2E3;padding:.55rem 1rem .55rem 0;text-align:left;vertical-align:top;
+  line-height:1.45}
+.guide thead th{color:#4A6267;font-size:.92rem}
+.guide tbody th{font-weight:700;width:14rem}
+.stMarkdown .guide .key{background:#EDF3F3;border-radius:14px;padding:1rem 1.3rem;margin:1rem 0}
+.st-key-pages [data-testid="stPageLink"] p{font-size:1.05rem;font-weight:700;color:#1F6F7B}
+.gmaps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.6rem 2.4rem;max-width:80rem;margin:.6rem 0 1rem}
+.gmaps figure{margin:0}
+.gmaps .m{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.9rem;align-items:center;margin-top:.5rem}
+.gmaps img{width:100%;display:block}
+.gmaps .k{font-size:.84rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gmaps .k div{display:flex;align-items:center;gap:.45rem;height:1.6rem}
+.gmaps .k i{width:.8rem;height:1.45rem}
+.gmaps figcaption{line-height:1.4}.gmaps figcaption b{display:block;font-size:1.1rem}
 /* mahalle price bars */
 .bars{font-size:.93rem;font-variant-numeric:tabular-nums}
 .bars .r{display:grid;grid-template-columns:8.6rem 1fr;gap:.7rem;align-items:center;height:25px}
@@ -244,6 +264,7 @@ body:has([data-testid="stToolbarActions"]:empty) .st-key-lang{right:3.7rem}     
   [class*="st-key-classes"] [data-testid="stButtonGroup"] button p{font-size:.74rem;letter-spacing:-.02em}
   .leg div{font-size:.7rem}
   .bars .r{grid-template-columns:7rem 1fr}
+  .gmaps{grid-template-columns:1fr}.guide tbody th{width:8rem}
 }
 </style>""", unsafe_allow_html=True)
 
@@ -727,6 +748,7 @@ def show_estimate(zoning, area, parcel, vals, med):
                  "and the listings closest to it.", zoning=zoning_name(zoning), area=num(area))
         html(f"<div class='empty'><p class='h'>{T('Click the map')}</p><p>{text}</p>"
              f"<p>{T('You can also pick a mahalle in the Place box.')}</p></div>")
+        st.page_link(PAGE_GUIDE, label=T("New here? Read the guide"), icon=":material/help:")
         return
     place = selected_place()
     if place is None:
@@ -1468,6 +1490,94 @@ def page_about():
     footer()
 
 
+def guide_map(title, text, values, kind):
+    """A small value map with its legend beside it, highest class first."""
+    breaks, cols, labels = classes(kind, values)
+    url, _ = overlay_png(to_image(values), breaks, cols)
+    key = "".join(f"<div><i style='background:{c}'></i>{T(l)}</div>" for c, l in list(zip(cols, labels))[::-1])
+    return (f"<figure><figcaption><b>{title}</b>{text}</figcaption>"
+            f"<div class='m'><img src='{url}' alt='{title}'><div class='k'>{key}</div></div></figure>")
+
+
+def guide_table(head, rows):
+    """A table with translated texts; rows are (name, text, ...)."""
+    cells = "".join(f"<tr><th scope='row'>{T(name)}</th>" + "".join(f"<td>{T(t)}</td>" for t in texts) + "</tr>"
+                    for name, *texts in rows)
+    return "<table><thead><tr>" + "".join(f"<th>{T(t)}</th>" for t in head) + f"</tr></thead><tbody>{cells}</tbody></table>"
+
+
+GUIDE_STEPS = [
+    "<b>Describe the parcel.</b> On the Value map page, choose its zoning and write its area in the white box.",
+    "<b>Choose the place.</b> Click the map, or pick a mahalle in the Place box.",
+    "<b>Read the estimate.</b> You see the price per m², the total price and the reasons for it.",
+    "<b>Check an advert.</b> Open Price check and write the asking price. The answer is Fair, Overpriced or Unfair."]
+GUIDE_CHANGES = [
+    ("Zoning, area or More details", "Every price is estimated again. The numbers under the colours and the district median "
+     "change.", "Yes"),
+    ("A place or a click on the map", "The pin moves there, and the estimate beside the map is for that place.", "No"),
+    ("Price index", "The map compares each place with the district median, which is 100. A place with 200 costs twice as "
+     "much.", "No"),
+    ("A colour under the map", "Only the places in that price class stay visible. Click it again to undo.", "No"),
+    ("The Listings switch", "The dots show or hide. Each dot is one of the adverts the model learned from.", "No"),
+    ("EN / TR", "Only the language changes.", "No")]
+GUIDE_WORDS = [
+    ("TL/m²", "The price of one square metre in Turkish lira."),
+    ("Mahalle", "A neighbourhood or village."),
+    ("Zoning (imar)", "What the land may officially be used for. Tarla is a field. Villa and Konut are for houses."),
+    ("KAKS / emsal", "How much floor area may be built. KAKS 0.20 on 1,000 m² allows 200 m²."),
+    ("Gabari", "The maximum building height in metres."),
+    ("Hisseli tapu", "A shared title: several people own the land together."),
+    ("Median", "The middle value: half of the district is cheaper, half is dearer.")]
+
+
+def page_guide():
+    page_top(T("How to use this website"), T("A short guide for your first visit: what each page does, and what the colours "
+                                             "on the map mean."), plain=True)
+    steps = "".join(f"<li>{T(t)}</li>" for t in GUIDE_STEPS)
+    intro = T("This website estimates the price of land anywhere in Gölbaşı. A computer model learned from {n} land adverts "
+              "how the price depends on the place, the zoning, the size and what is nearby.", n=INFO["n_listings"])
+    html(f"<div class='guide'><p>{intro}</p><h2>{T('Start here')}</h2><ol>{steps}</ol></div>")
+
+    def typical(zoning):
+        prof = {k: v for k, v in PROFILES[zoning].items() if k in FEATURES} | {"log_m2": float(np.log(1000))}
+        return base_values(tuple(sorted(prof.items())))
+    with st.spinner(T("Computing the value map …")):
+        field, villa = typical("Tarla"), typical("Villa")
+    med_f, med_v = float(np.nanmedian(field)), float(np.nanmedian(villa))
+    median = "District median: {v} TL/m²"
+    html(f"<div class='guide'><h2>{T('What the colours mean')}</h2></div><div class='gmaps'>" +
+         guide_map(T("A field (Tarla) of 1,000 m²"), T(median, v=num(med_f)), field, "value") +
+         guide_map(T("Villa land of 1,000 m²"), T(median, v=num(med_v)), villa, "value") +
+         guide_map(T("The same field as a price index"), T("District median: 100"), field / med_f * 100, "index") + "</div>")
+    colours = T("<b>Colours show the order, numbers show the price.</b> On the price map the palest colour is always about "
+                "the cheapest 10% of the district, and the darkest about the dearest 3%. So the field map and the villa map "
+                "look alike, but the villa prices are much higher. Always read the numbers.")
+    index = T("On the price index map, blue-green is cheaper than the district median and pink is dearer.")
+    html(f"<div class='guide'><p class='key'>{colours}</p><p>{index}</p><h2>{T('What happens when you change something')}</h2>"
+         + guide_table(["You change", "What you see", "Do prices change?"], GUIDE_CHANGES)
+         + f"<h2>{T('What each page does')}</h2></div>")
+    with st.container(key="pages"):
+        for page, text in [
+                (PAGE_MAP, "Shows the estimated price everywhere in the district, and explains the price of the place you choose."),
+                (PAGE_FAIR, "Compares an asking price with the estimate. Fair is within 15%, Overpriced is more than 15% above, "
+                            "and Unfair is more than 15% below, so suspiciously cheap."),
+                (PAGE_BUDGET, "Shows which places fit your budget, and the 10 with the best access to the city and services for "
+                              "their price."),
+                (PAGE_WHATIF, "Tests what a new hospital, school, shop or road would do to the estimates. Here the colours show "
+                              "the change, not the price."),
+                (PAGE_LISTINGS, "Shows the real adverts behind the model, with filters. These are asking prices, not estimates."),
+                (PAGE_DATA, "Gives an estimate for every advert in your own file, and can train the model again with them."),
+                (PAGE_ABOUT, "Explains the data, the method and the accuracy, and has all the files to download.")]:
+            c1, c2, _ = st.columns([1, 3.2, 1.2], vertical_alignment="center")
+            c1.page_link(page)
+            c2.markdown(T(text))
+    limits = T("<b>Remember:</b> the model learned from asking prices, not final sale prices, and it cannot see everything "
+               "about a parcel. Use the result as a first indication, not as an official valuation.")
+    html(f"<div class='guide'><h2>{T('Words to know')}</h2>" + guide_table(["Word", "Meaning"], GUIDE_WORDS)
+         + f"<p class='key'>{limits}</p></div>")
+    footer()
+
+
 # ----------------------------------------------------------------- navigation
 st.logo(district_logo(T("Land Value")), size="large")
 if st.session_state.pop("clear_place", False):      # a place chosen on the budget page replaces an earlier search
@@ -1477,11 +1587,12 @@ st.segmented_control(T("Language"), ["en", "tr"], format_func=str.upper, require
                      label_visibility="collapsed")
 PAGE_MAP = st.Page(page_map, title=T("Value map"), icon=":material/map:", default=True)
 PAGE_FAIR = st.Page(page_fair, title=T("Price check"), icon=":material/balance:", url_path="price-check")
-st.navigation([
-    PAGE_MAP, PAGE_FAIR,
-    st.Page(page_budget, title=T("Budget search"), icon=":material/search:", url_path="budget"),
-    st.Page(page_whatif, title=T("What if"), icon=":material/add_location_alt:", url_path="what-if"),
-    st.Page(page_listings, title=T("Listings"), icon=":material/location_on:", url_path="listings"),
-    st.Page(page_upload, title=T("Your data"), icon=":material/upload_file:", url_path="your-data"),
-    st.Page(page_about, title=T("About"), icon=":material/info:", url_path="about"),
-], position="top").run()
+PAGE_BUDGET = st.Page(page_budget, title=T("Budget search"), icon=":material/search:", url_path="budget")
+PAGE_WHATIF = st.Page(page_whatif, title=T("What if"), icon=":material/add_location_alt:", url_path="what-if")
+PAGE_LISTINGS = st.Page(page_listings, title=T("Listings"), icon=":material/location_on:", url_path="listings")
+PAGE_DATA = st.Page(page_upload, title=T("Your data"), icon=":material/upload_file:", url_path="your-data")
+PAGE_GUIDE = st.Page(page_guide, title=T("Guide"), icon=":material/help:", url_path="guide")
+PAGE_ABOUT = st.Page(page_about, title=T("About"), icon=":material/info:", url_path="about")
+# Guide comes second, because a narrow window hides the last items under "more"
+st.navigation([PAGE_MAP, PAGE_GUIDE, PAGE_FAIR, PAGE_BUDGET, PAGE_WHATIF, PAGE_LISTINGS, PAGE_DATA, PAGE_ABOUT],
+              position="top").run()
