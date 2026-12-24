@@ -21,6 +21,8 @@ import joblib
 import streamlit as st
 import folium
 from folium.plugins import Fullscreen
+from branca.element import MacroElement
+from jinja2 import Template
 from streamlit_folium import st_folium
 from scipy.spatial import cKDTree
 from pyproj import Transformer
@@ -63,51 +65,78 @@ st.markdown("""<style>
 [data-testid="stTopNavLink"][aria-current="page"]{background:#B4235A}
 [data-testid="stTopNavLink"][aria-current="page"] :is(span,p){font-weight:700}
 [data-testid="stMain"] [data-testid="stElementContainer"]:has(style){position:absolute}   /* no gap for style tags */
-/* headings: .hero opens the map page, .top opens the others */
-.hero{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:.9rem 3rem;background:#0E3B43;
-  color:#fff;margin:0 calc(50% - 50vw);padding:1.1rem max(clamp(1rem,3vw,3rem),calc(50vw - 780px + 3rem)) 1.5rem}
-.hero .q,.top .q{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;letter-spacing:-.01em;margin:0;
-  text-wrap:balance}
-.hero .q{font-size:clamp(2.3rem,4.6vw,3.9rem);line-height:.98}
-.hero .s{font-size:1.1rem;line-height:1.45;color:#D5E7E9;margin:.6rem 0 0;max-width:38em}
-.hero .who{font-size:.88rem;line-height:1.5;color:#B9D5D8;max-width:31em}
-.hero .who p{margin:0}.hero .who b{color:#fff;font-weight:600}
-.top{padding:1.6rem 0 .8rem}
-.top .q{font-size:clamp(2rem,3.4vw,2.8rem);line-height:1.02;color:#0E3B43}
-.top .s{font-size:1.08rem;line-height:1.5;margin:.45rem 0 0;max-width:44em}
-/* estimate panel */
-.est .place{font-size:1rem;font-weight:600;margin:0}
-.est .xy{font-size:.85rem;color:#4A6267;margin:0 0 .9rem}
-.est .big{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:3.5rem;line-height:.95;color:#B4235A;
-  margin:0;letter-spacing:-.015em}
-.est .big span{font-size:1.4rem;font-weight:700;letter-spacing:0}
-.est .tot{font-size:1.12rem;margin:.45rem 0 0}
-.est .note{font-size:.92rem;line-height:1.45;color:#3C5459;margin:.5rem 0 .4rem}
+/* page headers: .hero opens the map page, .top the others; the ridges are the real value surface */
+.hero,.top{position:relative;overflow:hidden;color:#fff;margin:0 calc(50% - 50vw);background:#0E3B43;
+  padding:0 max(clamp(1rem,3vw,3rem),calc(50vw - 780px + 3rem))}
+.hero{background:linear-gradient(180deg,#0E3B43 0%,#0B3038 55%,#082329 100%);padding-top:2.6rem;padding-bottom:6.2rem;
+  min-height:27rem;display:flex;flex-direction:column;justify-content:space-between;gap:2rem}
+.top{background:linear-gradient(180deg,#0E3B43,#0A2B32);padding-top:2rem;padding-bottom:5.6rem}
+.hero .txt,.top .txt{position:relative;max-width:40rem}
+.stMarkdown .hero .q,.stMarkdown .top .q{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;margin:0;
+  letter-spacing:-.018em;text-wrap:balance;text-shadow:0 2px 18px rgba(8,35,41,.55)}
+.stMarkdown .hero .q{font-size:clamp(3rem,6.6vw,5.9rem);line-height:.9}
+.stMarkdown .top .q{font-size:clamp(2.4rem,4.4vw,3.7rem);line-height:.95}
+.stMarkdown .hero .s,.stMarkdown .top .s{font-size:1.15rem;line-height:1.45;color:#D5E7E9;margin:.9rem 0 0;
+  max-width:33em}
+.hero .who{position:relative;font-size:.88rem;line-height:1.5;color:#B9D5D8;max-width:36em}
+.stMarkdown .who p{margin:0;font-size:inherit}.hero .who b{color:#fff;font-weight:600}
+.ridge{position:absolute;pointer-events:none}
+.hero .ridge{right:max(0rem,calc(50vw - 780px));top:.2rem;height:calc(100% - 1rem);width:auto;max-width:none}
+.top .ridge{right:max(0rem,calc(50vw - 780px));top:-1.5rem;height:21rem;width:auto;max-width:none;opacity:.75}
+/* estimate card */
+.est{background:linear-gradient(165deg,#12505B,#0A2B32);color:#fff;border-radius:14px;padding:1.3rem 1.4rem 1.4rem}
+.stMarkdown .est p{margin:0}
+.stMarkdown .est .place{font-size:1.1rem;font-weight:700}
+.stMarkdown .est .xy{font-size:.85rem;color:#B9D5D8;margin-bottom:1.1rem}
+.stMarkdown .est .big{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:4.6rem;line-height:.86;
+  color:#FFB3CC;letter-spacing:-.02em}
+.est .big span{font-size:1.5rem;font-weight:700;letter-spacing:0}
+.stMarkdown .est .tot{font-size:1.2rem;margin-top:.7rem}
+.stMarkdown .est .note{font-size:.93rem;line-height:1.45;color:#D5E7E9;margin-top:.5rem}
+.rank{position:relative;height:12px;border-radius:6px;margin:1.3rem 0 .55rem;
+  background:linear-gradient(90deg,#F9E3E9,#F2C1D0,#E796B3,#D66594,#B4235A,#7F1449)}
+.rank i{position:absolute;top:-5px;width:6px;height:22px;margin-left:-3px;border-radius:3px;background:#fff;
+  box-shadow:0 0 0 2px #0A2B32}
 .facts{width:100%;border-collapse:collapse;font-size:.94rem;margin-top:.2rem;font-variant-numeric:tabular-nums}
 .facts td,.facts th{border:0;border-top:1px solid #D7E2E3;padding:.36rem .5rem .36rem 0;text-align:left;font-weight:400}
 .facts tr:first-child :is(td,th){border-top:0}
 .facts td:nth-child(2){font-weight:700;white-space:nowrap}
 .facts td:last-child{color:#4A6267;padding-right:0}
-.empty{padding:.3rem 0 .6rem}.empty p{margin:0 0 .5rem;line-height:1.5}
-.empty .h{font-family:"Sofia Sans Condensed",sans-serif;font-weight:700;font-size:1.6rem;line-height:1.1}
-/* price scale: typical range, fair band, estimate and asking price on one line */
-.scale{position:relative;height:122px;margin:.4rem 0 .2rem;font-size:.92rem;font-variant-numeric:tabular-nums}
-.scale .bar{position:absolute;top:48px;height:26px;border-radius:4px}
-.scale .pin{position:absolute;top:38px;height:46px;width:4px;margin-left:-2px;border-radius:2px;
-  box-shadow:0 0 0 2px #fff}
-.scale .lab{position:absolute;white-space:nowrap;line-height:1.25}
-.scale .lab b{font-weight:700}
-.keys{display:flex;flex-wrap:wrap;gap:.2rem 1.3rem;font-size:.9rem;color:#3C5459}
-.keys i{display:inline-block;width:1.1rem;height:.7rem;border-radius:2px;margin-right:.4rem}
-.stMarkdown p.verdict{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:clamp(1.8rem,3vw,2.5rem);
-  line-height:1.05;color:#0E3B43;margin:.2rem 0 .4rem;text-wrap:balance}
+.empty{background:#EDF3F3;border-radius:14px;padding:1.3rem 1.4rem;margin-bottom:.8rem}
+.stMarkdown .empty p{margin:0 0 .5rem;line-height:1.5}.stMarkdown .empty p:last-child{margin:0}
+.stMarkdown .empty .h{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:2rem;line-height:1.05;
+  color:#0E3B43}
+/* price verdict: the curve is the model error around the estimate, with the asking price marked on it */
+.verd{background:linear-gradient(165deg,#12505B,#082329);color:#fff;border-radius:14px;padding:1.6rem 1.8rem 1.5rem}
+.stMarkdown .verd p{margin:0}
+.stMarkdown .verd .h{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;letter-spacing:-.018em;
+  font-size:clamp(2.6rem,5vw,4.4rem);line-height:.92;text-wrap:balance}
+.stMarkdown .verd .why{font-size:1.1rem;line-height:1.45;color:#D5E7E9;margin-top:.7rem;max-width:36em}
+.curve{position:relative;height:270px;margin:1.3rem 0 .7rem;font-variant-numeric:tabular-nums}
+.curve svg{position:absolute;left:0;top:52px;width:100%;height:160px;overflow:visible}
+.curve .pin{position:absolute;width:4px;margin-left:-2px;border-radius:2px}
+.curve .lab{position:absolute;white-space:nowrap;line-height:1.2;font-size:.95rem}
+.curve .lab b{font-size:1.15rem;font-weight:700}
+.keys{display:flex;flex-wrap:wrap;gap:.3rem 1.4rem;font-size:.92rem;color:#D5E7E9}
+.keys i{display:inline-block;width:1.1rem;height:.7rem;border-radius:2px;margin-right:.45rem}
+.stMarkdown .verd .fine{font-size:.9rem;line-height:1.5;color:#B9D5D8;margin-top:.8rem;max-width:52em}
+.st-key-ask{background:#EDF3F3;border-radius:14px;padding:1.3rem 1.4rem 2rem}
+.st-key-asking :is([data-testid="stNumberInputContainer"],[data-testid="stNumberInputContainer"] :is(input,button)){
+  background-color:#fff}
+.st-key-asking input{font-family:"Sofia Sans Condensed",sans-serif;font-weight:700;font-size:1.7rem}
+.st-key-asking [data-testid="stNumberInputContainer"]{height:3.6rem}
+.stMarkdown .asked{font-size:1.05rem;line-height:1.45;margin:0}
+.st-key-result [data-testid="stPageLink"]{margin-top:.6rem}
+.st-key-result [data-testid="stPageLink"] a{background:#B4235A;justify-content:center;padding:.6rem 1rem;border-radius:8px}
+.st-key-result [data-testid="stPageLink"] a:hover{background:#8A1450}
+.st-key-result [data-testid="stPageLink"] a :is(p,span){color:#fff;font-weight:700}
 /* mahalle price bars */
 .bars{font-size:.93rem;font-variant-numeric:tabular-nums}
 .bars .r{display:grid;grid-template-columns:8.6rem 1fr;gap:.7rem;align-items:center;height:25px}
 .bars .r:hover{background:#EDF3F3}
 .bars .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bars .t{display:flex;align-items:center;gap:.45rem}
-.bars .t i{height:14px;background:#B4235A;border-radius:0 4px 4px 0;flex:none}
+.bars .t i{height:16px;border-radius:0 5px 5px 0;flex:none}
 /* value classes: legend and filter in one control */
 [class*="st-key-classes"] [data-testid="stButtonGroup"]>div{gap:3px;flex-wrap:nowrap;width:100%}
 [class*="st-key-classes"] [data-testid="stButtonGroup"] button{flex:1 1 0;min-width:0;border-radius:0 0 4px 4px;
@@ -122,11 +151,10 @@ st.markdown("""<style>
 .leg i{display:block;height:12px;margin-bottom:.25rem}
 .legt{font-size:.95rem;font-weight:600;margin:0 0 .3rem}
 /* Streamlit parts */
-.st-key-parcel{background:#EDF3F3;border-radius:0 0 6px 6px;padding:.9rem 1.2rem 1.1rem}
-.st-key-parcel [data-testid="stSelectbox"] div:has(>input),.st-key-parcel [data-testid="stSelectbox"] [role="group"],
-.st-key-parcel :is([data-baseweb="input"],[data-baseweb="select"]>div,[data-testid="stNumberInputContainer"],
-  [data-testid="stNumberInputContainer"] :is(input,button)){background-color:#fff}
-[data-testid="stMain"] iframe{border-radius:4px}
+.st-key-parcel{position:relative;background:#fff;border-radius:14px;padding:1.1rem 1.4rem 1.3rem;margin:-4.6rem 0 .6rem;
+  box-shadow:0 14px 34px rgba(8,35,41,.2)}
+.top.plain{padding-bottom:2.4rem;margin-bottom:.8rem}
+[data-testid="stMain"] iframe{border-radius:14px}
 [data-testid="stMetricValue"]{font-family:"Sofia Sans Condensed",sans-serif;font-weight:700;font-size:2rem;
   font-variant-numeric:tabular-nums}
 .foot{background:#0E3B43;color:#C6DEE0;margin:3.5rem calc(50% - 50vw) 0;font-size:.92rem;line-height:1.55;
@@ -135,6 +163,9 @@ st.markdown("""<style>
 .foot p{margin:0 0 .4rem}.foot b{color:#fff}.foot .n{font-size:1.1rem;font-weight:700;color:#fff;line-height:1.3}
 @media (max-width:760px){
   .foot{grid-template-columns:1fr}.hero .who{display:none}   /* the same lines are in the footer */
+  .hero{min-height:29.5rem;padding-top:1.6rem}.hero .ridge{height:13rem;top:auto;bottom:3.6rem;right:-1rem}
+  .top .ridge{display:none}.stMarkdown .hero .s{font-size:1.05rem}
+  .verd{padding:1.3rem 1.1rem}
   .st-key-parcel>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]{display:grid;
     grid-template-columns:1fr 1fr;gap:.7rem}
   .st-key-parcel [data-testid="stColumn"]{min-width:0;width:auto}
@@ -212,17 +243,61 @@ def html(s):
     st.markdown(s, unsafe_allow_html=True)
 
 
+@st.cache_data(show_spinner=False)
+def value_ridges():
+    """The value map as a landscape: one line per strip of land from north to south, higher and pinker = dearer."""
+    from scipy.ndimage import gaussian_filter
+    prof = {k: v for k, v in PROFILES["Tarla"].items() if k in FEATURES} | {"log_m2": float(np.log(1000))}
+    img = to_image(np.log(base_values(tuple(sorted(prof.items())))))
+    inside = np.isfinite(img)
+    lo, hi = np.nanpercentile(img, [1, 99.7])
+    level = np.where(inside, np.clip((img - lo) / (hi - lo), 0, 1), 0)
+    weight = gaussian_filter(inside.astype(float), 3.5)
+    level = gaussian_filter(level, 3.5) / np.maximum(weight, 1e-6)
+    n, step, width, peak, gap = 54, 4, 640, 92, 7.2
+    kx = width / W
+    stops = "".join(f"<stop offset='{i / 6:.2f}' stop-color='{c}'/>"
+                    for i, c in enumerate(["#2F7F8C", "#6FA9B2", "#C9A9BC", "#EE9DBB", "#F47BA6", "#FF8DB5", "#FFD0DF"]))
+    out = []
+    for j, r in enumerate(np.linspace(2, H - 3, n).astype(int)):
+        base = peak + 14 + j * gap
+        cols = np.where(inside[r])[0]
+        runs = np.split(cols, np.where(np.diff(cols) > 1)[0] + 1) if len(cols) else []
+        d = area = ""
+        for run in runs:
+            if len(run) < 6:
+                continue
+            c = np.unique(np.r_[run[::step], run[-1]])
+            fade = np.minimum(1, np.minimum(c - c[0], c[-1] - c) / 10)      # ridges start and end on the ground
+            pts = "L".join(f"{x * kx:.1f},{base - z * peak:.1f}" for x, z in zip(c, level[r, c] ** 1.25 * fade))
+            d += "M" + pts
+            area += "M" + pts + "Z"
+        if d:
+            out.append(f"<g style='transform-origin:0 {base:.1f}px;animation-delay:{(n - j) * 14}ms'>"
+                       f"<path d='{area}' fill='#0B3038'/><path d='{d}' fill='none' stroke='url(#h{j})' "
+                       f"stroke-width='1.5' stroke-linejoin='round'/></g>"
+                       f"<linearGradient id='h{j}' gradientUnits='userSpaceOnUse' x1='0' x2='0' y1='{base:.1f}' "
+                       f"y2='{base - peak:.1f}'>{stops}</linearGradient>")
+    svg = (f"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 {width} {peak + 24 + n * gap:.0f}'><style>"
+           "@keyframes up{from{transform:scaleY(0)}}@media (prefers-reduced-motion:no-preference){"
+           "g{animation:up 1.1s cubic-bezier(.2,.8,.2,1) both}}</style>" + "".join(out) + "</svg>")
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
 def hero():
     course, uni, sup = COURSE.split(" · ")
-    html(f"<div class='hero'><div><p class='q' role='heading' aria-level='1'>What is land worth in Gölbaşı?</p>"
+    html(f"<div class='hero'><img class='ridge' src='{value_ridges()}' alt='Gölbaşı land values drawn as a landscape: the "
+         f"north, near Ankara, is highest'><div class='txt'><p class='q' role='heading' aria-level='1'>What is land worth in Gölbaşı?</p>"
          f"<p class='s'>Click the map for an estimated price per m². The estimates come from {INFO['n_listings']} land "
          f"listings, OpenStreetMap distances and satellite data.</p></div>"
          f"<div class='who'><p><b>{TITLE}</b></p><p>{' and '.join(AUTHORS)}</p><p>{course}, {uni}</p><p>{sup}</p>"
          f"</div></div>")
 
 
-def page_top(title, text):
-    html(f"<div class='top'><p class='q' role='heading' aria-level='1'>{title}</p><p class='s'>{text}</p></div>")
+def page_top(title, text, plain=False):
+    """Header of the other pages. plain = no parcel form follows it."""
+    html(f"<div class='top{' plain' if plain else ''}'><img class='ridge' src='{value_ridges()}' alt=''>"
+         f"<div class='txt'><p class='q' role='heading' aria-level='1'>{title}</p><p class='s'>{text}</p></div></div>")
 
 
 def legend(title, cols, labels):
@@ -287,6 +362,11 @@ def choose_place():
         ss.place_error = True
 
 
+def choose_suggestion():
+    st.session_state.place = st.session_state.suggest
+    choose_place()
+
+
 def click_map():
     """Map click -> selected point. It replaces an earlier search."""
     ss = st.session_state
@@ -327,8 +407,10 @@ def parcel_bar():
 def selected_place():
     """(lat, lon, grid cell) of the selected point; explains what to do and returns None if it cannot be used."""
     if not st.session_state.point:
-        html("<div class='empty'><p class='h'>Choose a place first</p><p>Pick a mahalle or type coordinates in the "
-             "Place box above. A point you click on the value map also works here.</p></div>")
+        html("<div class='empty'><p class='h'>Where is the parcel?</p><p>Pick a mahalle or type coordinates in the Place "
+             "box above, or start with one of these. A point you click on the value map also works here.</p></div>")
+        common = LISTINGS.mahalle.value_counts().index[:8]
+        st.pills("Mahalles with the most listings", common, key="suggest", on_change=choose_suggestion)
         return None
     la, lo = st.session_state.point
     cell = cell_at(la, lo)
@@ -410,11 +492,18 @@ def cell_at(lat, lon):
     return GRID.iloc[[i]].reset_index(drop=True)
 
 
+class QuietStreets(MacroElement):
+    """Turns the street map grey, so that the only strong colours are the land values."""
+    _template = Template("{% macro script(this, kwargs) %}{{ this._parent.get_name() }}.getPane('tilePane')"
+                         ".style.filter = 'grayscale(1) contrast(.9) brightness(1.06)';{% endmacro %}")
+
+
 def base_map(center=None, zoom=10):
     x0, y0, x1, y1 = BOUNDARY.bounds
     c = center or [(y0 + y1) / 2, (x0 + x1) / 2]
     m = folium.Map(location=c, zoom_start=zoom, tiles=None, control_scale=True)
-    folium.TileLayer("OpenStreetMap", name="Street map", opacity=0.6).add_to(m)
+    folium.TileLayer("OpenStreetMap", name="Street map", opacity=0.75).add_to(m)
+    QuietStreets().add_to(m)
     folium.GeoJson(BOUNDARY_GJ, name="Gölbaşı boundary",
                    style_function=lambda _: {"color": LAKE, "weight": 2.5, "fill": False}).add_to(m)
     Fullscreen().add_to(m)
@@ -453,7 +542,7 @@ def km(m):
     return f"{m:,.0f} m" if m < 1000 else f"{m / 1000:,.1f} km"
 
 
-def show_estimate(zoning, area, parcel, med):
+def show_estimate(zoning, area, parcel, vals, med):
     if not st.session_state.point:
         html("<div class='empty'><p class='h'>Click the map</p><p>You will see the estimated price for a "
              f"{ZONING_NAMES[zoning]} parcel of {area:,} m² at that point, its typical range, and the listings "
@@ -469,9 +558,12 @@ def show_estimate(zoning, area, parcel, med):
     compare = ("about the same as the district median" if abs(ratio - 1) < 0.05 else
                f"{ratio:.1f} times the district median" if ratio >= 1.5 else
                f"{abs(ratio - 1):.0%} {'above' if ratio > 1 else 'below'} the district median")
+    below = float((vals < v).mean())
     html(f"<div class='est'><p class='place'>Near {nearest_mahalle(la, lo)}</p><p class='xy'>{la:.5f}, {lo:.5f}</p>"
          f"<p class='big'>{v:,.0f} <span>TL/m²</span></p>"
          f"<p class='tot'><b>{tl(v * area)}</b> for {area:,} m²</p>"
+         f"<div class='rank'><i style='left:{min(max(below, .01), .99):.1%}'></i></div>"
+         f"<p class='note'>Dearer than {below:.0%} of the district.</p>"
          f"<p class='note'>Typical range {low:,.0f} to {high:,.0f} TL/m². Price index {ratio * 100:.0f}, "
          f"{compare}.</p></div>")
     st.page_link(PAGE_FAIR, label="Check an asking price here", icon=":material/balance:")
@@ -534,7 +626,7 @@ def page_map():
             st_folium(base_map(), height=660, use_container_width=True, returned_objects=["last_clicked"],
                       key="valuemap", feature_group_to_add=layers, center=center, zoom=zoom, on_change=click_map)
     with right, st.container(key="result"):
-        show_estimate(zoning, area, parcel, med)
+        show_estimate(zoning, area, parcel, vals, med)
 
     st.markdown("#### Download this map")
 
@@ -567,31 +659,37 @@ def geotiff_bytes(img):
         return mf.read()
 
 
-def price_scale(est, asking):
-    """Typical range, ±15 % band, estimate and asking price on one line (total TL)."""
-    low, high = est * np.exp(-RESID_SD), est * np.exp(RESID_SD)
-    x0, x1 = min(low, asking), max(high, asking)
-    pad = (x1 - x0) * 0.03
-    x0, x1 = x0 - pad, x1 + pad
+def price_curve(est, asking):
+    """The model error around the estimate as a curve (log scale), with the ±15 % band and the asking price."""
+    sd = RESID_SD
+    z_ask = float(np.clip(np.log(max(asking, 1) / est) / sd, -4.5, 4.5))
+    x0, x1 = min(-2.7, z_ask - .25), max(2.7, z_ask + .25)
 
-    def pos(v):
-        return (v - x0) / (x1 - x0) * 100
+    def pos(z):
+        return (z - x0) / (x1 - x0) * 100
 
-    def label(v, text, top):
-        p = pos(v)
+    def area(a, b):
+        z = np.linspace(a, b, 80)
+        pts = " ".join(f"{pos(t):.2f},{100 - 100 * np.exp(-t * t / 2):.2f}" for t in z)
+        return f"{pos(a):.2f},100 {pts} {pos(b):.2f},100"
+
+    def label(z, text, top):
+        p = pos(z)
         shift = "0" if p < 18 else "-100%" if p > 82 else "-50%"
         return f"<div class='lab' style='left:{p:.2f}%;top:{top}px;transform:translateX({shift})'>{text}</div>"
-
-    def bar(a, b, color):
-        return f"<div class='bar' style='left:{pos(a):.2f}%;width:{pos(b) - pos(a):.2f}%;background:{color}'></div>"
-    html("<div class='scale'>" + bar(low, high, "#D6E4E5") +
-         bar(est * (1 - FAIR_BAND), est * (1 + FAIR_BAND), "#3A97A5") +
-         f"<div class='pin' style='left:{pos(est):.2f}%;background:{LAKE}'></div>"
-         f"<div class='pin' style='left:{pos(asking):.2f}%;background:{FLOWER}'></div>" +
-         label(est, f"Estimate<br><b>{tl(est)}</b>", 0) + label(asking, f"Asking price<br><b>{tl(asking)}</b>", 87) +
-         "</div>"
-         f"<div class='keys'><span><i style='background:#3A97A5'></i>Fair band, ±{FAIR_BAND:.0%}</span>"
-         f"<span><i style='background:#D6E4E5'></i>Typical model error, {tl(low)} to {tl(high)}</span></div>")
+    fair = np.log(1 - FAIR_BAND) / sd, np.log(1 + FAIR_BAND) / sd
+    return ("<div class='curve'><svg viewBox='0 0 100 100' preserveAspectRatio='none' aria-hidden='true'>"
+            f"<polygon points='{area(x0, x1)}' fill='#23616D'/><polygon points='{area(-1, 1)}' fill='#3A8492'/>"
+            f"<polygon points='{area(*fair)}' fill='#A5DDE3'/>"
+            "<line x1='0' x2='100' y1='100' y2='100' stroke='#8FC3CA' stroke-width='1' "
+            "vector-effect='non-scaling-stroke'/></svg>"
+            f"<div class='pin' style='left:{pos(0):.2f}%;top:46px;height:166px;background:#fff'></div>"
+            f"<div class='pin' style='left:{pos(z_ask):.2f}%;top:70px;height:150px;background:#FF8DB5'></div>" +
+            label(0, f"Estimate<br><b>{tl(est)}</b>", 0) + label(z_ask, f"Asking price<br><b>{tl(asking)}</b>", 224) +
+            "</div><div class='keys'>"
+            f"<span><i style='background:#A5DDE3'></i>Fair, within ±{FAIR_BAND:.0%}</span>"
+            f"<span><i style='background:#3A8492'></i>Typical model error, {tl(est * np.exp(-sd))} to "
+            f"{tl(est * np.exp(sd))}</span></div>")
 
 
 def page_fair():
@@ -601,10 +699,10 @@ def page_fair():
     if "asking" not in st.session_state:
         st.session_state.asking = 2_500_000
     st.session_state.asking = st.session_state.asking          # keep it when the page is left
-    left, right = st.columns([1, 2.35], gap="large")
-    with left:
+    left, right = st.columns([1, 2.35], gap="medium")
+    with left, st.container(key="ask"):
         asking = st.number_input("Asking price (total TL)", 0, 2_000_000_000, step=50_000, key="asking")
-        st.caption(f"{asking:,} TL, or {asking / area:,.0f} TL/m²")
+        html(f"<p class='asked'><b>{asking:,} TL</b> in total<br><b>{asking / area:,.0f} TL</b> per m²</p>")
     with right:
         place = selected_place()
         if place is not None:
@@ -621,13 +719,15 @@ def page_fair():
                 head = f"{-diff:.0%} below the estimate"
                 text = ("Possibly a bargain, or there is a reason: a shared title, no road access or legal issues. "
                         "Check carefully.")
-            html(f"<p class='verdict'>{head}</p>")
-            st.write(text)
-            price_scale(est * area, asking)
-            st.caption(f"Place: near {nearest_mahalle(la, lo)} ({la:.5f}, {lo:.5f}). Estimate: {est:,.0f} TL/m². The "
-                       f"model's typical error ({np.exp(RESID_SD) - 1:.0%}) is larger than the ±{FAIR_BAND:.0%} band, "
-                       "so treat this as a first indication, not a final judgement.")
+            html(f"<div class='verd'><p class='h'>{head}</p><p class='why'>{text}</p>{price_curve(est * area, asking)}"
+                 f"<p class='fine'>Place: near {nearest_mahalle(la, lo)} ({la:.5f}, {lo:.5f}). Estimate: {est:,.0f} "
+                 f"TL/m². The model's typical error ({np.exp(RESID_SD) - 1:.0%}) is larger than the ±{FAIR_BAND:.0%} "
+                 "band, so treat this as a first indication, not a final judgement. The curve assumes evenly spread "
+                 "(normal) errors on a log price scale.</p></div>")
     footer()
+
+
+LISTING_BREAKS = [0, 1000, 2000, 4000, 7000, 12000, 20000, 1e9]      # TL/m², same colours on the map and the bars
 
 
 def mahalle_bars(df, min_n=5, top=16):
@@ -641,7 +741,8 @@ def mahalle_bars(df, min_n=5, top=16):
     mx = g["median"].max()
     html("<div class='bars'>" + "".join(
         f"<div class='r' title='{n}: median {r['median']:,.0f} TL/m² from {r['size']:.0f} listings'>"
-        f"<span class='n'>{n}</span><span class='t'><i style='width:{r['median'] / mx * 68:.1f}%'></i>"
+        f"<span class='n'>{n}</span><span class='t'><i style='width:{r['median'] / mx * 68:.1f}%;"
+        f"background:{PETALS[np.digitize(r['median'], LISTING_BREAKS[1:-1])]}'></i>"
         f"{r['median']:,.0f}</span></div>" for n, r in g.head(top).iterrows()) + "</div>")
     more = f" Showing the {top} highest of {len(g)}." if len(g) > top else ""
     st.caption(f"TL/m², mahalles with at least {min_n} listings.{more} Zoning differs between mahalles, so filter by "
@@ -649,7 +750,8 @@ def mahalle_bars(df, min_n=5, top=16):
 
 
 def page_listings():
-    page_top("Land listings", f"{len(LISTINGS)} land adverts collected in December 2026. The prices are asking prices.")
+    page_top("Land listings", f"{len(LISTINGS)} land adverts collected in December 2026. The prices are asking prices.",
+             plain=True)
     df = LISTINGS.copy()
     c1, c2, c3, c4, c5 = st.columns([1, 1, 1, 1, 1], gap="medium")
     imars = c1.multiselect("Zoning", sorted(df.imar_durumu.dropna().unique()), placeholder="All")
@@ -674,10 +776,9 @@ def page_listings():
     st.markdown(f"**{len(df)} of {len(LISTINGS)} listings**, median {df.unit_tl_m2.median():,.0f} TL/m²")
     left, right = st.columns([1.7, 1], gap="large")
     with left:
-        breaks = [0, 1000, 2000, 4000, 7000, 12000, 20000, 1e9]
         labels = ["< 1,000", "1,000–2,000", "2,000–4,000", "4,000–7,000", "7,000–12,000", "12,000–20,000", "> 20,000"]
         fg = folium.FeatureGroup("Listings")
-        for r, k in zip(df.itertuples(), np.digitize(df.unit_tl_m2, breaks[1:-1])):
+        for r, k in zip(df.itertuples(), np.digitize(df.unit_tl_m2, LISTING_BREAKS[1:-1])):
             folium.CircleMarker([r.latitude, r.longitude], radius=6, color=INK, weight=1, fill=True,
                                 fill_color=PETALS[k], fill_opacity=0.95,
                                 tooltip=f"{r.mahalle}: {r.unit_tl_m2:,.0f} TL/m²",
@@ -1025,7 +1126,7 @@ def spatial_cv(X, y, xs, ys):
 
 def page_upload():
     page_top("Use your own listings", "Upload a CSV or GeoJSON file to get an estimate for every row, and retrain the "
-             "model with your data if you like.")
+             "model with your data if you like.", plain=True)
     st.write("Required columns: "
              f"`{'`, `'.join(REQUIRED)}`; optional: `{'`, `'.join(OPTIONAL)}`. "
              "Zoning values: Tarla, Villa, Konut, Ticari, Bağ & Bahçe. Do **not** include seller names or phone numbers.")
@@ -1111,7 +1212,8 @@ def page_upload():
 
 
 def page_about():
-    page_top("How it works", "The data, the models and how well they perform, with every file to download.")
+    page_top("How it works", "The data, the models and how well they perform, with every file to download.",
+             plain=True)
     st.markdown(f"""
 - **Study area:** Gölbaşı district, Ankara (FAO GAUL boundary), UTM 36N (EPSG:32636).
 - **Data:** {INFO['n_listings']} land listings (asking prices) collected manually from public online ads, Nov–Dec 2026.
