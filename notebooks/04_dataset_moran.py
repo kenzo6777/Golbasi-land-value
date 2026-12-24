@@ -133,7 +133,7 @@ INFO = {
     "night_light": ("GEE", "nW/cm²/sr", "VIIRS DNB monthly, 2024–2026 median", "Night-time light brightness"),
 }
 lines = ["# Data dictionary – regression_dataset.csv", "",
-         f"Study area: Gölbaşı, Ankara. Listings collected manually from public ads, 25 Nov – 13 Dec 2026. "
+         f"Study area: Gölbaşı, Ankara. Listings collected manually from public ads that were published 25 Nov – 18 Dec 2026. "
          f"Rows: {len(data)} ({len(model)} used for modelling). Coordinate system of x_utm/y_utm: EPSG:32636.", "",
          "Seller names, phone numbers, ad URLs and ad numbers are **not** included (kept privately).", "",
          "| Column | Group | Unit | Source | Description | Mean | Min | Max |",

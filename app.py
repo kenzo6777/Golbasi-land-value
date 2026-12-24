@@ -14,6 +14,9 @@ from pathlib import Path
 import base64
 import io
 import json
+import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
@@ -40,12 +43,13 @@ FAIR_BAND = 0.15                       # ±15 % = fair price
 ZONINGS = ["Tarla", "Villa", "Konut", "Other"]
 ZONING_HELP = "Other = Ticari, Bağ & Bahçe or not specified"
 UTM = "EPSG:32636"
+MODEL_VERSION, MODEL_DATE = "1.0", "2026-12-19"        # the published model (GitHub release v1.0)
 ROOT = Path(__file__).resolve().parent
 DISCLAIMER = (
     "This is a student project for education only. The values are estimates of a machine-learning "
     "model trained on a small number of asking prices from publicly visible online listings (Gölbaşı, Nov–Dec 2026). "
-    "Asking prices are not sale prices, and the model has a typical error of tens of percent. The results are <b>not an "
-    "official or licensed valuation</b> and must not be the only basis for buying, selling, lending or tax decisions. "
+    "Asking prices are not sale prices, and the model has a typical error of tens of percent. The results are <b>guidance "
+    "only, not an official appraisal by a licensed valuation expert</b>, and must not be the only basis for buying, selling, lending or tax decisions. "
     "No personal data (seller names, phone numbers, ad URLs) is stored or shown."
 )
 
@@ -139,7 +143,7 @@ body:has([data-testid="stToolbarActions"]:empty) .st-key-lang{right:3.7rem}     
 .facts td,.facts th{border:0;border-top:1px solid #D7E2E3;padding:.36rem .5rem .36rem 0;text-align:left;font-weight:400}
 .facts tr:first-child :is(td,th){border-top:0}
 .facts td:nth-child(2){font-weight:700;white-space:nowrap}
-.facts td:last-child{color:#4A6267;padding-right:0}
+.facts td:last-child{padding-right:0}.facts td:nth-child(3){color:#4A6267}
 .empty{background:#EDF3F3;border-radius:14px;padding:1.3rem 1.4rem;margin-bottom:.8rem}
 .stMarkdown .empty p{margin:0 0 .5rem;line-height:1.5}.stMarkdown .empty p:last-child{margin:0}
 .stMarkdown .empty .h{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:2rem;line-height:1.05;
@@ -285,7 +289,7 @@ ROW = np.rint((YMAX - GRID.y_utm) / RES).astype(int).values
 H, W = ROW.max() + 1, COL.max() + 1
 
 if "model" not in st.session_state:
-    st.session_state.model, st.session_state.model_name = model0, f"{INFO['best_model']} (original)"
+    st.session_state.model, st.session_state.model_version = model0, (MODEL_VERSION, MODEL_DATE)
 if "point" not in st.session_state:
     st.session_state.point = None             # (lat, lon) chosen on the map or by search
 
@@ -378,11 +382,11 @@ def legend(title, cols, labels):
     html(f"<p class='legt'>{title}</p><div class='leg'>{cells}</div>")
 
 
-def class_filter(cols, labels, key):
+def class_filter(cols, labels, key, text=None):
     """The map legend, where each class is also a button that filters the map."""
     html("<style>" + "".join(f".st-key-{key} [data-testid='stButtonGroup'] button:nth-of-type({i + 1})"
                              f"{{border-color:{c}!important}}" for i, c in enumerate(cols)) + "</style>")
-    return st.pills(T("Click a class to show only those areas"), labels, selection_mode="multi", key=key, width="stretch")
+    return st.pills(text or T("Click a class to show only those areas"), labels, selection_mode="multi", key=key, width="stretch")
 
 
 def footer():
@@ -399,15 +403,22 @@ def zoning_name(zoning):
 
 
 def model_label():
-    """Name of the model in use, for example "XGBoost (original)"."""
-    return " ".join(T(word) for word in st.session_state.model_name.split(" ", 1))
+    """The model in use, for example "XGBoost, version 1.0 (2026-12-19)"."""
+    version, date = st.session_state.model_version
+    return T("{name}, version {version} ({date})", name=INFO["best_model"], version=version, date=date)
 
 
 PARCEL_KEYS = ["zoning", "area", "manual", "kaks", "gabari", "hisseli", "owner"]
 
 
+def forget_listing():
+    """The parcel or place was changed by hand, so it is no longer the chosen listing."""
+    st.session_state.listing = st.session_state.map_listing = None
+
+
 def profile_defaults():
     """Typical KAKS, gabari, title and seller of the chosen zoning (also runs when the zoning changes)."""
+    forget_listing()
     prof = PROFILES[st.session_state.zoning]
     st.session_state.kaks = float(round(prof.get("kaks_emsal", 0.3), 2))
     st.session_state.gabari = float(round(prof.get("gabari", 6.5), 1))
@@ -421,7 +432,7 @@ def keep_choices():
     if "zoning" not in ss:
         ss.zoning, ss.area, ss.manual, ss.place, ss.view = ZONINGS[0], 1000, False, None, None
         profile_defaults()
-    for k in PARCEL_KEYS + ["place"]:
+    for k in PARCEL_KEYS + ["place", "listing"]:
         ss[k] = ss[k]
 
 
@@ -431,6 +442,7 @@ def choose_place():
     ss.place_error = False
     if not ss.place:
         return
+    forget_listing()
     if ss.place in MAHALLE.index:
         ss.point = tuple(map(float, MAHALLE.loc[ss.place, ["latitude", "longitude"]]))
         ss.view = (ss.point, 13)
@@ -450,11 +462,36 @@ def choose_suggestion():
 
 
 def click_map():
-    """Map click -> selected point. It replaces an earlier search."""
+    """Map click -> selected point, or the listing whose dot was clicked. It replaces an earlier search."""
     ss = st.session_state
     c = (ss.get("valuemap") or {}).get("last_clicked")
     if c:
         ss.point, ss.place, ss.view, ss.place_error = (c["lat"], c["lng"]), None, None, False
+        forget_listing()
+        if ss.get("show_listings", True):       # a click on a dot reports the exact coordinates of the listing
+            off = np.hypot(LISTINGS.latitude - c["lat"], LISTINGS.longitude - c["lng"])
+            if off.min() < 1e-6:
+                ss.map_listing = int(LISTINGS.point_id[off.idxmin()])
+
+
+def use_listing(point_id):
+    """Fill the parcel form, the place and the asking price with those of a listing."""
+    ss = st.session_state
+    r, x = LISTINGS.set_index("point_id").loc[point_id], LISTING_X.loc[point_id]
+    ss.zoning = r.imar_durumu if r.imar_durumu in ZONINGS else "Other"
+    ss.area, ss.asking = max(50, round(r.m2)), int(r.fiyat_tl)
+    ss.manual = bool(x.kaks_emsal_missing == 0 or x.gabari_missing == 0)
+    ss.kaks, ss.gabari = float(x.kaks_emsal), float(x.gabari)
+    ss.hisseli, ss.owner = bool(x.is_hisseli), bool(x.from_owner)
+    ss.point, ss.place, ss.view, ss.place_error = (float(r.latitude), float(r.longitude)), None, None, False
+    ss.listing = ss.map_listing = point_id
+
+
+def choose_listing():
+    if st.session_state.listing is not None:
+        use_listing(st.session_state.listing)
+    else:
+        forget_listing()
 
 
 def parcel_bar():
@@ -464,20 +501,24 @@ def parcel_bar():
         c1, c2, c3, c4 = st.columns([1.25, 1, 1.05, 1.7], vertical_alignment="bottom")
         zoning = c1.selectbox(T("Zoning (imar)"), ZONINGS, key="zoning", format_func=zoning_name, help=T(ZONING_HELP),
                               on_change=profile_defaults)
-        area = c2.number_input(T("Parcel area (m²)"), 50, 200_000, step=50, key="area")
+        area = c2.number_input(T("Parcel area (m²)"), 50, 200_000, step=50, key="area", on_change=forget_listing)
         with c3.popover(T("More details"), icon=":material/tune:", width="stretch"):
-            manual = st.checkbox(T("Set KAKS and gabari myself"), key="manual",
+            manual = st.checkbox(T("Set KAKS and gabari myself"), key="manual", on_change=forget_listing,
                                  help=T("Off: the most common values of this zoning in the listings are used"))
-            kaks = st.number_input("KAKS / emsal", 0.0, 5.0, step=0.05, key="kaks", disabled=not manual)
-            gabari = st.number_input(T("Gabari (m)"), 0.0, 60.0, step=0.5, key="gabari", disabled=not manual)
-            hisseli = st.checkbox(T("Shared title (hisseli tapu)"), key="hisseli")
-            owner = st.checkbox(T("Sold by owner (sahibinden)"), key="owner")
+            kaks = st.number_input("KAKS / emsal", 0.0, 5.0, step=0.05, key="kaks", disabled=not manual,
+                                   on_change=forget_listing)
+            gabari = st.number_input(T("Gabari (m)"), 0.0, 60.0, step=0.5, key="gabari", disabled=not manual,
+                                     on_change=forget_listing)
+            hisseli = st.checkbox(T("Shared title (hisseli tapu)"), key="hisseli", on_change=forget_listing)
+            owner = st.checkbox(T("Sold by owner (sahibinden)"), key="owner", on_change=forget_listing)
             st.caption(T("Model in use: {model}", model=model_label()))
         c4.selectbox(T("Place"), list(MAHALLE.index), key="place", accept_new_options=True, on_change=choose_place,
                      placeholder=T("Choose a mahalle or type 39.79, 32.80"))
         if ss.get("place_error"):
             st.warning(T("That place was not found. Choose a mahalle from the list, or type latitude and longitude "
                          "like this: 39.79, 32.80"))
+    if ss.listing is not None:                      # exactly the values that the advert gives
+        return zoning, area, LISTING_X.loc[ss.listing].to_dict()
     p = dict(PROFILES[zoning])
     p["log_m2"] = float(np.log(area))
     p["is_hisseli"], p["from_owner"] = float(hisseli), float(owner)
@@ -576,22 +617,69 @@ def cell_at(lat, lon):
     return GRID.iloc[[i]].reset_index(drop=True)
 
 
-class QuietStreets(MacroElement):
-    """Turns the street map grey, so that the only strong colours are the land values."""
-    _template = Template("{% macro script(this, kwargs) %}{{ this._parent.get_name() }}.getPane('tilePane')"
-                         ".style.filter = 'grayscale(1) contrast(.9) brightness(1.06)';{% endmacro %}")
+class MapBehaviour(MacroElement):
+    """Turns the street map grey, so that the only strong colours are the land values. It also stops the page from
+    scrolling when a half-visible map is clicked: Leaflet focuses the map on mouse-down, and the click then landed on
+    another place."""
+    _template = Template("""{% macro script(this, kwargs) %}{% set map = this._parent.get_name() %}
+        {{ map }}.getPane('tilePane').style.filter = 'grayscale(1) contrast(.9) brightness(1.06)';
+        {{ map }}.getContainer().focus = function () {
+            HTMLElement.prototype.focus.call(this, {preventScroll: true});
+        };{% endmacro %}""")
 
 
 def base_map(center=None, zoom=10):
     x0, y0, x1, y1 = BOUNDARY.bounds
     c = center or [(y0 + y1) / 2, (x0 + x1) / 2]
     m = folium.Map(location=c, zoom_start=zoom, tiles=None, control_scale=True)
-    folium.TileLayer("OpenStreetMap", name="Street map", opacity=0.75).add_to(m)
-    QuietStreets().add_to(m)
-    folium.GeoJson(BOUNDARY_GJ, name="Gölbaşı boundary",
+    # an optional background: the maps are complete without it, and the box in the corner switches it off
+    folium.TileLayer("OpenStreetMap", name=T("Street map"), opacity=0.75, overlay=True).add_to(m)
+    MapBehaviour().add_to(m)
+    folium.GeoJson(BOUNDARY_GJ, name="Gölbaşı boundary", control=False,
                    style_function=lambda _: {"color": LAKE, "weight": 2.5, "fill": False}).add_to(m)
     Fullscreen().add_to(m)
+    folium.LayerControl(collapsed=False).add_to(m)
     return m
+
+
+# the listings with the model's own features, and the map cell each one lies in
+LISTING_X = REG.set_index("point_id")[[c for c in FEATURES if c not in SPATIAL]].astype(float)
+LISTING_CELL = TREE.query(np.c_[TO_UTM.transform(LISTINGS.longitude.values, LISTINGS.latitude.values)])[1]
+
+
+def listing_estimates():
+    """LISTINGS with the estimate (TL/m²) of the model in use, the difference from the asking price and the verdict."""
+    X = pd.concat([GRID.iloc[LISTING_CELL][SPATIAL].reset_index(drop=True),
+                   LISTING_X.loc[LISTINGS.point_id].reset_index(drop=True)], axis=1)[FEATURES]
+    est = np.exp(st.session_state.model.predict(X)).astype(float)
+    diff = LISTINGS.unit_tl_m2 / est - 1
+    return LISTINGS.assign(estimate=est, diff=diff, verdict=diff.map(verdict))
+
+
+def verdict(diff):
+    """Fair, Overpriced or Underpriced, for a price that is diff (0.2 = 20 %) above the estimate."""
+    return "Fair" if abs(diff) <= FAIR_BAND else "Overpriced" if diff > 0 else "Underpriced"
+
+
+def compare_text(diff):
+    return T("{p} above the estimate" if diff > 0 else "{p} below the estimate", p=pct(abs(diff)))
+
+
+def listing_name(point_id):
+    r = LISTINGS[LISTINGS.point_id == point_id].iloc[0]
+    return f"{point_id}. {r.mahalle}, {r.imar_durumu}, {num(r.m2)} m², {tl(r.fiyat_tl)}"
+
+
+def listing_facts(r):
+    """The details in the advert, as a table. Ad numbers and links are not published."""
+    given = lambda v, text: T("not given") if pd.isna(v) else text
+    rows = [("Asking price", f"{num(r.fiyat_tl)} TL"), ("Price per m²", f"{num(r.unit_tl_m2)} TL/m²"),
+            ("Area", f"{num(r.m2)} m²"), ("Zoning", r.imar_durumu),
+            ("KAKS / emsal", given(r.kaks_emsal, num(r.kaks_emsal, 2))),
+            ("Gabari", T("no limit") if r.gabari_serbest else given(r.gabari, f"{num(r.gabari, 1)} m")),
+            ("Title", r.tapu_durumu), ("Seller type", r.kimden), ("Advert date", r.ilan_tarihi)]
+    return "<table class='facts'>" + "".join(f"<tr><th scope='row'>{T(k)}</th><td>{v}</td></tr>"
+                                             for k, v in rows) + "</table>"
 
 
 def tl(v):
@@ -721,12 +809,43 @@ REASONS_NOTE = ("The reasons show how the model reached its estimate (SHAP value
                 "proof that one thing causes a price.")
 
 
+def show_listing(point_id):
+    """The advert behind a dot on the map: its details next to the estimate for exactly that parcel."""
+    all_rows = listing_estimates()
+    i = int(np.flatnonzero(all_rows.point_id == point_id)[0])
+    r = all_rows.iloc[i]
+    parcel = LISTING_X.loc[point_id].to_dict()
+    asked = T("Asking price: <b>{total}</b>, {unit} TL/m²", total=tl(r.fiyat_tl), unit=num(r.unit_tl_m2))
+    html(f"<div class='est'><p class='place'>{T('Listing {n}, {place}', n=point_id, place=r.mahalle)}</p>"
+         f"<p class='xy'>{r.latitude:.5f}, {r.longitude:.5f}</p><p class='big'>{num(r.estimate)} <span>TL/m²</span></p>"
+         f"<p class='tot'>{T('<b>{total}</b> for {area} m²', total=tl(r.estimate * r.m2), area=num(r.m2))}</p>"
+         f"<p class='note'>{asked}</p><p class='tot'><b>{T(r.verdict)}</b>, {compare_text(r['diff'])}</p>"
+         f"<p class='note'>{T(LISTING_NOTE if r.model_use else OUTLIER_NOTE)}</p></div>")
+    if st.button(T("Open this listing in Price check"), type="primary", icon=":material/balance:", width="stretch",
+                 on_click=use_listing, args=(point_id,)):
+        st.switch_page(PAGE_FAIR)
+    t1, t2 = st.tabs([T("Listing details"), T("Why this price?")])
+    t1.markdown(listing_facts(r), unsafe_allow_html=True)
+    with t2:
+        zoning = r.imar_durumu if r.imar_durumu in ZONINGS else "Other"
+        show_reasons(zoning, GRID.iloc[[LISTING_CELL[i]]].reset_index(drop=True), parcel)
+
+
+LISTING_NOTE = ("The model learned from this listing too, so the estimate can lie closer to the asking price than for a "
+                "new advert. Guidance only, not an official appraisal.")
+OUTLIER_NOTE = ("The price of this listing is so far from its neighbours that it was left out of the model. Guidance only, "
+                "not an official appraisal.")
+
+
 def show_estimate(zoning, area, parcel, vals, med):
+    if st.session_state.get("map_listing") is not None:
+        show_listing(st.session_state.map_listing)
+        return
     if not st.session_state.point:
         text = T("You will see the estimated price for a {zoning} parcel of {area} m² at that point, its typical range, "
                  "and the listings closest to it.", zoning=zoning_name(zoning), area=num(area))
         html(f"<div class='empty'><p class='h'>{T('Click the map')}</p><p>{text}</p>"
-             f"<p>{T('You can also pick a mahalle in the Place box.')}</p></div>")
+             f"<p>{T('Click a dot to see that listing, or pick a mahalle in the Place box.')}</p></div>")
         return
     place = selected_place()
     if place is None:
@@ -747,7 +866,8 @@ def show_estimate(zoning, area, parcel, vals, med):
     html(f"<div class='est'><p class='place'>{near_text}</p><p class='xy'>{la:.5f}, {lo:.5f}</p>"
          f"<p class='big'>{num(v)} <span>TL/m²</span></p><p class='tot'>{total}</p>"
          f"<div class='rank'><i style='left:{min(max(below, .01), .99):.1%}'></i></div>"
-         f"<p class='note'>{rank}</p><p class='note'>{spread}</p></div>")
+         f"<p class='note'>{rank}</p><p class='note'>{spread}</p>"
+         f"<p class='note'>{T('Guidance only, not an official appraisal.')}</p></div>")
     st.page_link(PAGE_FAIR, label=T("Check an asking price here"), icon=":material/balance:")
     show_reasons(zoning, cell, parcel)
     t1, t2, t3 = st.tabs([T("Distances"), T("Nearest listings"), T("All data")])
@@ -808,6 +928,7 @@ def page_map():
         with spot:
             st_folium(base_map(), height=660, use_container_width=True, returned_objects=["last_clicked"],
                       key="valuemap", feature_group_to_add=layers, center=center, zoom=zoom, on_change=click_map)
+        st.caption(T("Model in use: {model}", model=model_label()))
     with right, st.container(key="result"):
         show_estimate(zoning, area, parcel, vals, med)
 
@@ -876,51 +997,54 @@ def price_curve(est, asking):
 
 
 def page_fair():
-    page_top(T("Is the asking price fair?"), T("Enter the parcel, its place and the price in the advert. A price within "
-                                               "±{p} of the model estimate is called fair.", p=pct(FAIR_BAND)))
+    page_top(T("Is the asking price fair?"), T("Enter the parcel, its place and the price in the advert, or choose one of "
+                                               "our listings. A price within ±{p} of the model estimate is called fair.",
+                                               p=pct(FAIR_BAND)))
     zoning, area, parcel = parcel_bar()
     if "asking" not in st.session_state:
         st.session_state.asking = 2_500_000
     st.session_state.asking = st.session_state.asking          # keep it when the page is left
     left, right = st.columns([1, 2.35], gap="medium")
     with left, st.container(key="ask"):
+        st.selectbox(T("Choose a listing (optional)"), LISTINGS.point_id.tolist(), key="listing", format_func=listing_name,
+                     placeholder=T("Mahalle, zoning or number"), on_change=choose_listing)
         asking = st.number_input(T("Asking price (total TL)"), 0, 2_000_000_000, step=50_000, key="asking")
         total = T("<b>{total} TL</b> in total<br><b>{unit} TL</b> per m²", total=num(asking), unit=num(asking / area))
         html(f"<p class='asked'>{total}</p>")
+        if st.session_state.listing is not None:
+            html(listing_facts(LISTINGS[LISTINGS.point_id == st.session_state.listing].iloc[0]))
     with right:
         place = selected_place()
         if place is not None:
             la, lo, cell = place
             est = float(predict(cell, parcel)[0])
             diff = asking / (est * area) - 1
-            fair = abs(diff) <= FAIR_BAND
+            head = verdict(diff)
+            fair = head == "Fair"
             if fair:
-                head = T("Fair")
                 by = T("The asking price is within ±{p} of the estimate.", p=pct(FAIR_BAND))
                 text = ""
             elif diff > 0:
-                head = T("Overpriced")
                 by = (T("The price is too high: {p} above the estimate.", p=pct(diff)) if diff < 2 else
                       T("The price is far too high: {x} times the estimate.", x=num(diff + 1)))
                 text = T("Check what justifies the price: view, road frontage, permits or "
                          "infrastructure.")
             else:
-                head = T("Unfair")
                 by = (T("The price is too low: {p} below the estimate.", p=pct(-diff)) if diff > -.99 else
                       T("The price is far too low: more than {p} below the estimate.", p=pct(.99)))
                 text = T("Possibly a bargain, or there is a reason: a shared title, no road access or legal issues. "
                          "Check carefully.")
             if not fair and asking and abs(np.log(asking / (est * area))) <= RESID_SD:
                 text += " " + T("The difference is still within the model's typical error, so the price may be fine.")
-            mark = ("<circle cx='12' cy='12' r='12' fill='#A5DDE3'/><path d='M6.5 12.5l3.8 3.8 7.2-8' stroke='#0A2B32' "
-                    "stroke-width='3' fill='none'/>" if fair else
-                    "<circle cx='12' cy='12' r='12' fill='#FF8DB5'/><path d='M8 8l8 8M16 8l-8 8' stroke='#0A2B32' "
-                    "stroke-width='3' fill='none'/>")
+            sign = {"Fair": "M6.5 12.5l3.8 3.8 7.2-8", "Overpriced": "M12 18.5V6M6.5 11.5L12 6l5.5 5.5",
+                    "Underpriced": "M12 5.5V18M6.5 12.5L12 18l5.5-5.5"}[head]              # tick, arrow up, arrow down
+            mark = (f"<circle cx='12' cy='12' r='12' fill='{'#A5DDE3' if fair else '#FF8DB5'}'/><path d='{sign}' "
+                    "stroke='#0A2B32' stroke-width='3' fill='none'/>")
             fine = T("Place: near {place} ({xy}). Estimate: {est} TL/m². The model's typical error ({err}) is larger than "
-                     "the ±{p} band, so treat this as a first indication, not a final judgement. The curve assumes evenly "
+                     "the ±{p} band, so treat this as guidance only, not an official appraisal. The curve assumes evenly "
                      "spread (normal) errors on a log price scale.", place=nearest_mahalle(la, lo),
                      xy=f"{la:.5f}, {lo:.5f}", est=num(est), err=pct(np.exp(RESID_SD) - 1), p=pct(FAIR_BAND))
-            html(f"<div class='verd'><p class='h'><svg viewBox='0 0 24 24' aria-hidden='true'>{mark}</svg>{head}</p>"
+            html(f"<div class='verd'><p class='h'><svg viewBox='0 0 24 24' aria-hidden='true'>{mark}</svg>{T(head)}</p>"
                  f"<p class='by'>{by}</p><p class='why'>{text}</p>{price_curve(est * area, asking)}"
                  f"<p class='fine'>{fine}</p></div>")
             show_reasons(zoning, cell, parcel)
@@ -950,59 +1074,121 @@ def mahalle_bars(df, min_n=5, top=16):
                  "zoning for a fairer comparison.", n=min_n, more=more))
 
 
+def best_listings(df, n=10):
+    """The underpriced listings furthest below their estimate, without the outlier that the model left out."""
+    return df[(df.verdict == "Underpriced") & (df.model_use == 1)].nsmallest(n, "diff")
+
+
+def show_best(best):
+    st.markdown("#### " + T("Best-value listings"))
+    if best.empty:
+        st.caption(T("None of these listings is asked more than {p} below its estimate.", p=pct(FAIR_BAND)))
+        return
+    rows = "".join(f"<tr><th scope='row'><b>{k}.</b> {r.mahalle}, {r.imar_durumu}, {num(r.m2)} m²</th><td>{tl(r.fiyat_tl)}</td>"
+                   f"<td>{compare_text(r.diff)}</td></tr>" for k, r in enumerate(best.itertuples(), 1))
+    html(f"<table class='facts'>{rows}</table>")
+    st.caption(T("Best value = asking price furthest below the model estimate. There can be a reason for a low price, so "
+                 "check the title, the road access and the zoning. The model learned from these listings too."))
+    names = {int(i): k for k, i in enumerate(best.point_id, 1)}
+    pick = st.selectbox(T("Look closer at"), list(names), key="best_pick",
+                        format_func=lambda i: f"{names[i]}. {best[best.point_id == i].mahalle.iloc[0]}")
+    if st.button(T("Open this listing in Price check"), type="primary", on_click=use_listing, args=(pick,)):
+        st.switch_page(PAGE_FAIR)
+
+
 def page_listings():
-    page_top(T("Land listings"), T("{n} land adverts collected in December 2026. The prices are asking prices.",
-                                    n=len(LISTINGS)), plain=True)
-    df = LISTINGS.copy()
-    c1, c2, c3, c4, c5 = st.columns([1, 1, 1, 1, 1], gap="medium")
-    imars = c1.multiselect(T("Zoning"), sorted(df.imar_durumu.dropna().unique()), placeholder=T("All"), key="f_zoning")
-    mhs = c2.multiselect("Mahalle", sorted(df.mahalle.dropna().unique()), placeholder=T("All"), key="f_mahalle")
-    text = c3.text_input(T("Search"), placeholder=T("Mahalle, zoning, title type"), key="f_text")
-    lo_p, hi_p = float(df.unit_tl_m2.min()), float(df.unit_tl_m2.max())
-    pr = c4.slider(T("Price (TL/m²)"), lo_p, hi_p, (lo_p, hi_p), step=50.0, format="%.0f", key="f_price")
-    lo_a, hi_a = float(df.m2.min()), float(df.m2.max())
-    ar = c5.slider(T("Area (m²)"), lo_a, hi_a, (lo_a, hi_a), step=50.0, format="%.0f", key="f_area")
+    page_top(T("Land listings"), T("Search {n} real land adverts by budget, area and zoning, and see which ones are good "
+                                   "value. The prices are asking prices, collected in December 2026.", n=len(LISTINGS)),
+             plain=True)
+    df = listing_estimates()
+    c1, c2, c3 = st.columns(3, gap="medium")
+    budget = c1.number_input(T("Budget: total price up to (TL)"), 0, 2_000_000_000, None, step=500_000, key="f_budget",
+                             placeholder=T("No limit"))
+    imars = c2.multiselect(T("Zoning"), sorted(df.imar_durumu.dropna().unique()), placeholder=T("All"), key="f_zoning")
+    lo_a, hi_a = float(np.floor(df.m2.min())), float(np.ceil(df.m2.max()))
+    with c3:
+        a1, a2 = st.columns(2)
+        min_a = a1.number_input(T("Area from (m²)"), lo_a, hi_a, lo_a, step=100.0, format="%.0f", key="f_area_min")
+        max_a = a2.number_input(T("Area to (m²)"), lo_a, hi_a, hi_a, step=100.0, format="%.0f", key="f_area_max")
+    c4, c5, c6 = st.columns(3, gap="medium")
+    mhs = c4.multiselect("Mahalle", sorted(df.mahalle.dropna().unique()), placeholder=T("All"), key="f_mahalle")
+    verdicts = c5.multiselect(T("Verdict"), ["Underpriced", "Fair", "Overpriced"], format_func=T, placeholder=T("All"),
+                              key="f_verdict")
+    text = c6.text_input(T("Search"), placeholder=T("Mahalle, zoning, title type"), key="f_text")
+    if budget:
+        df = df[df.fiyat_tl <= budget]
     if imars:
         df = df[df.imar_durumu.isin(imars)]
     if mhs:
         df = df[df.mahalle.isin(mhs)]
-    df = df[df.unit_tl_m2.between(*pr) & df.m2.between(*ar)]
+    if verdicts:
+        df = df[df.verdict.isin(verdicts)]
+    df = df[df.m2.between(min_a, max_a)]
     if text.strip():
         t = text.strip().lower()
-        df = df[df.astype(str).apply(lambda r: t in " ".join(r).lower(), axis=1)]
-    if not len(df):
-        st.info(T("No listings match. Remove a filter or widen the price and area ranges."))
-        footer()
-        return
-    st.markdown(T("**{n} of {total} listings**, median {v} TL/m²", n=len(df), total=len(LISTINGS),
-                  v=num(df.unit_tl_m2.median())))
+        df = df[df[["point_id", "mahalle", "imar_durumu", "tapu_durumu", "kimden", "ilan_tarihi"]].astype(str).apply(
+            lambda r: t in " ".join(r).lower(), axis=1)]
+
+    count = st.container()
     left, right = st.columns([1.7, 1], gap="large")
     with left:
         edges = [num(b) for b in LISTING_BREAKS[1:-1]]
         labels = [f"< {edges[0]}", *(f"{a}–{b}" for a, b in zip(edges, edges[1:])), f"> {edges[-1]}"]
+        spot = st.container()                       # the map goes above its legend
+        html(f"<p class='legt'>{T('Asking price (TL/m²)')}</p>")
+        picked = class_filter(PETALS, labels, "classes_listings", T("Click a class to show only those listings"))
+    if picked:
+        k = np.digitize(df.unit_tl_m2, LISTING_BREAKS[1:-1])
+        df = df[np.isin(k, [labels.index(p) for p in picked])]
+    if not len(df):
+        count.info(T("No listings match. Remove a filter, or raise the budget or the area."))
+        footer()
+        return
+    count.markdown(T("**{n} of {total} listings**, median {v} TL/m²", n=len(df), total=len(LISTINGS),
+                     v=num(df.unit_tl_m2.median())))
+    best = best_listings(df)
+    with spot:
         fg = folium.FeatureGroup("Listings")
         for r, k in zip(df.itertuples(), np.digitize(df.unit_tl_m2, LISTING_BREAKS[1:-1])):
             folium.CircleMarker([r.latitude, r.longitude], radius=6, color=INK, weight=1, fill=True,
                                 fill_color=PETALS[k], fill_opacity=0.95,
-                                tooltip=f"{r.mahalle}: {num(r.unit_tl_m2)} TL/m²",
-                                popup=f"<b>{r.mahalle}</b><br>{num(r.unit_tl_m2)} TL/m²<br>{num(r.fiyat_tl)} TL, "
-                                      f"{num(r.m2)} m²<br>{r.imar_durumu}, {r.tapu_durumu}").add_to(fg)
+                                tooltip=f"{r.mahalle}: {num(r.unit_tl_m2)} TL/m²", popup=listing_popup(r)).add_to(fg)
+        for k, r in enumerate(best.itertuples(), 1):
+            number_pin(k, (r.latitude, r.longitude), f"{k}. {r.mahalle}: {compare_text(r.diff)}",
+                       listing_popup(r)).add_to(fg)
         st_folium(base_map(), height=620, use_container_width=True, returned_objects=[], key="listmap",
                   feature_group_to_add=fg)
-        legend(T("Asking price (TL/m²)"), PETALS, labels)
     with right:
-        mahalle_bars(df)
-    cols = [c for c in ["point_id", "mahalle", "imar_durumu", "m2", "fiyat_tl", "unit_tl_m2", "kaks_emsal",
-                        "gabari", "tapu_durumu", "kimden", "ilan_tarihi", "latitude", "longitude"] if c in df]
+        show_best(best)
+    mahalle_bars(df)
+    cols = [c for c in ["point_id", "mahalle", "imar_durumu", "m2", "fiyat_tl", "unit_tl_m2", "estimate", "diff", "verdict",
+                        "kaks_emsal", "gabari", "tapu_durumu", "kimden", "ilan_tarihi", "latitude", "longitude"] if c in df]
     number = st.column_config.NumberColumn
-    st.dataframe(df[cols], hide_index=True, width="stretch", column_config={
+    st.dataframe(df[cols].assign(verdict=df.verdict.map(T), diff=(df["diff"] * 100).round(1)), hide_index=True,
+                 width="stretch", column_config={
         "point_id": T("No."), "mahalle": "Mahalle", "imar_durumu": T("Zoning"), "m2": number("m²", format="localized"),
         "fiyat_tl": number(T("Price (TL)"), format="localized"), "unit_tl_m2": number("TL/m²", format="%.0f"),
+        "estimate": number(T("Estimate (TL/m²)"), format="%.0f"), "diff": number(T("Difference (%)"), format="%.1f"),
+        "verdict": T("Verdict"),
         "kaks_emsal": "KAKS", "gabari": "Gabari", "tapu_durumu": T("Title"), "kimden": T("Seller type"),
         "ilan_tarihi": T("Date"), "latitude": T("Lat"), "longitude": T("Lon")})
-    st.download_button(T("Download these listings (CSV)"), df[cols].to_csv(index=False).encode(),
+    out = df[cols].assign(estimate=df.estimate.round(0), diff=(df["diff"] * 100).round(1)).rename(
+        columns={"estimate": "predicted_tl_m2", "diff": "difference_%"})
+    st.download_button(T("Download these listings (CSV)"), out.to_csv(index=False).encode(),
                        "golbasi_listings_filtered.csv", "text/csv")
     footer()
+
+
+def listing_popup(r):
+    return (f"<b>{r.point_id}. {r.mahalle}</b><br>{num(r.unit_tl_m2)} TL/m²<br>{num(r.fiyat_tl)} TL, {num(r.m2)} m²<br>"
+            f"{r.imar_durumu}, {r.tapu_durumu}<br>{T('Estimate')}: {num(r.estimate)} TL/m²<br><b>{T(r.verdict)}</b>, "
+            f"{compare_text(r.diff)}")
+
+
+def number_pin(k, point, tooltip, popup=None):
+    return folium.Marker(list(point), tooltip=tooltip, popup=popup, icon=folium.DivIcon(
+        icon_size=(22, 22), html=f"<div style='background:#0E3B43;color:white;border-radius:50%;width:22px;height:22px;"
+                                 f"text-align:center;font-weight:bold;line-height:18px;border:2px solid white'>{k}</div>"))
 
 
 # ---- budget search, best value and "new facility" scenarios
@@ -1070,10 +1256,7 @@ def budget_search(zoning, area, parcel, vals, med):
     breaks, cols, labels = classes("value", vals)
     places = folium.FeatureGroup("Best-value places")
     for r in best.itertuples():
-        folium.Marker([r.lat, r.lon], tooltip=f"#{r.rank} {r._2}: {num(r._5)} TL/m²",
-                      icon=folium.DivIcon(html=f"<div style='background:#0E3B43;color:white;border-radius:50%;"
-                                               f"width:22px;height:22px;text-align:center;font-weight:bold;"
-                                               f"line-height:18px;border:2px solid white'>{r.rank}</div>")).add_to(places)
+        number_pin(r.rank, (r.lat, r.lon), f"#{r.rank} {r._2}: {num(r._5)} TL/m²").add_to(places)
     st_folium(base_map(), height=640, use_container_width=True, returned_objects=[], key="budgetmap",
               feature_group_to_add=[image_layer(np.where(ok, vals, np.nan), breaks, cols), places])
     legend(T("Estimated price of the areas that fit (TL/m²)"), cols, labels)
@@ -1095,9 +1278,23 @@ def budget_search(zoning, area, parcel, vals, med):
                        f"golbasi_affordable_{int(budget)}TL_{area}m2.csv", "text/csv")
 
 
+def emsal_scenario(parcel):
+    """The same map with two KAKS values. Both count as given in the advert, so only the number itself changes."""
+    c1, c2, _ = st.columns([1, 1, 2])
+    now = c1.number_input(T("KAKS / emsal now"), 0.0, 5.0, float(round(parcel["kaks_emsal"], 2)), 0.05, key="kaks_now")
+    new = c2.number_input(T("KAKS / emsal after the change"), 0.0, 5.0, float(round(parcel["kaks_emsal"], 2)) + 0.5, 0.05,
+                          key="kaks_new")
+    before, after = (predict(GRID, parcel | {"kaks_emsal": k, "kaks_emsal_missing": 0.0}) for k in (now, new))
+    show_change(before, after, st.session_state.point if st.session_state.point and cell_at(*st.session_state.point)
+                is not None else None)
+
+
 def facility_scenario(zoning, area, parcel, vals, med):
-    kind = st.pills(T("New facility"), list(FACILITIES) + ["Park"], default="Hospital / health centre", required=True,
-                    format_func=T, key="facility")
+    kind = st.pills(T("What changes?"), ["Emsal (KAKS)", *FACILITIES, "Park"], default="Hospital / health centre",
+                    required=True, format_func=T, key="facility")
+    if kind == "Emsal (KAKS)":
+        emsal_scenario(parcel)
+        return
     if kind == "Park":
         st.info(T("Our model has no park variable (we did not use distance to parks, see the report), so a park "
                   "cannot change the prediction. Choose another facility."))
@@ -1114,34 +1311,42 @@ def facility_scenario(zoning, area, parcel, vals, med):
         new[col] = np.minimum(new[col].values, d)
     if spec["service"] and "n_services_2km" in new:
         new["n_services_2km"] = new["n_services_2km"].values + (d <= 2000)
-    after = predict(new, parcel)
-    chg = (after / vals - 1) * 100
-    moved = np.abs(chg) >= 1
-    i0 = int(np.argmin(d))
-    a, b, c, e = st.columns(4)
-    a.metric(T("Value at the site"), f"{num(after[i0])} TL/m²", pct(chg[i0] / 100, 1, "+"))
-    b.metric(T("Cells that change ≥ 1%"), f"{num(moved.sum())}", f"{num(moved.sum() * RES * RES / 1e6, 1)} km²",
-             delta_color="off")
-    c.metric(T("Median change there"), pct(np.median(chg[moved]) / 100, 1, "+") if moved.any() else pct(0))
-    e.metric(T("New district median"), f"{num(np.nanmedian(after))} TL/m²", num(np.nanmedian(after) - med, 0, "+"),
-             delta_color="off")
     if kind.startswith("Metro"):
         st.caption(T("Metro station (proxy): our features have no rail variable, so a station is treated as a new "
                      "main-road access point plus a shopping/service hub (shops open around stations)."))
+    show_change(vals, predict(new, parcel), (la, lo))
+
+
+def show_change(before, after, point):
+    """Numbers, map and download of a scenario. point = (lat, lon) of the chosen place, or None."""
+    chg = (after / before - 1) * 100
+    moved = np.abs(chg) >= 1
+    med, new_med = float(np.nanmedian(before)), float(np.nanmedian(after))
+    b, c, e, a = st.columns(4)
+    if point:
+        x, y = TO_UTM.transform(point[1], point[0])
+        i0 = int(TREE.query([x, y])[1])
+        a.metric(T("Value at the chosen place"), f"{num(after[i0])} TL/m²", pct(chg[i0] / 100, 1, "+"))
+    b.metric(T("Cells that change ≥ 1%"), f"{num(moved.sum())}", f"{num(moved.sum() * RES * RES / 1e6, 1)} km²",
+             delta_color="off")
+    c.metric(T("Median change there"), pct(np.median(chg[moved]) / 100, 1, "+") if moved.any() else pct(0))
+    e.metric(T("New district median"), f"{num(new_med)} TL/m²", num(new_med - med, 0, "+"), delta_color="off")
     breaks = [-1e9, -10, -2, 2, 10, 25, 50, 1e9]
     cols = ["#0F5561", "#8CBCC3", "#EEEDEB", "#F2C1D0", "#E08AAC", "#B4235A", "#6A0F42"]
     labels = [T(t) for t in ["< −10%", "−10 to −2%", "±2%", "+2 to +10%", "+10 to +25%", "+25 to +50%", "> +50%"]]
-    site = folium.FeatureGroup("New facility")
-    pin((la, lo)).add_to(site)
+    layers = [image_layer(np.where(moved, chg, np.nan), breaks, cols)]
+    if point:
+        site = folium.FeatureGroup("Chosen place")
+        pin(point).add_to(site)
+        layers.append(site)
     st_folium(base_map(), height=520, use_container_width=True, returned_objects=[], key="scenmap",
-              feature_group_to_add=[image_layer(np.where(moved, chg, np.nan), breaks, cols), site],
-              center=(la, lo), zoom=11)
+              feature_group_to_add=layers, center=point, zoom=11 if point else None)
     legend(T("Change in value"), cols, labels)
     st.caption(T("Tree models change in steps, so the effect is not perfectly smooth, and a facility far from "
                  "everything can have almost no effect. These are model scenarios, not forecasts."))
-    g = GRID[["lon", "lat"]].assign(before_tl_m2=vals.round(0), after_tl_m2=after.round(0), change_pct=chg.round(1))
+    g = GRID[["lon", "lat"]].assign(before_tl_m2=before.round(0), after_tl_m2=after.round(0), change_pct=chg.round(1))
     st.download_button(T("Scenario result (CSV)"), lambda: g[moved].to_csv(index=False).encode(),
-                       "golbasi_facility_scenario.csv", "text/csv")
+                       "golbasi_scenario.csv", "text/csv")
 
 
 def page_budget():
@@ -1149,13 +1354,15 @@ def page_budget():
                                                "best access to the city and services for their price."))
     zoning, area, parcel = parcel_bar()
     vals = scenario_values(parcel)
+    st.page_link(PAGE_LISTINGS, label=T("To search the real adverts by budget, open Listings"),
+                 icon=":material/location_on:")
     budget_search(zoning, area, parcel, vals, float(np.nanmedian(vals)))
     footer()
 
 
 def page_whatif():
-    page_top(T("What if something new is built?"), T("Choose a facility and a place. The app updates the distances of every "
-                                                     "map cell and predicts the land values again with the same model."))
+    page_top(T("What if something changes?"), T("Raise the emsal, or build a hospital, school, shop, road or metro station, and see "
+                                                "how the estimated land values change."))
     zoning, area, parcel = parcel_bar()
     vals = scenario_values(parcel)
     facility_scenario(zoning, area, parcel, vals, float(np.nanmedian(vals)))
@@ -1242,6 +1449,29 @@ def read_geojson(up):
 
 
 # ---- upload / validate / retrain
+def read_number(v):
+    """A price or an area. Text may use Turkish or English separators: 3.000.000, 3,000,000, 1.250,5 or 950.000."""
+    if isinstance(v, (int, float, np.number)):
+        return float(v)
+    t = re.sub(r"[^\d.,\-]", "", str(v))
+    if "," in t and "." in t:                                       # the last separator is the decimal one
+        t = t.replace(".", "").replace(",", ".") if t.rfind(",") > t.rfind(".") else t.replace(",", "")
+    elif re.fullmatch(r"-?\d{1,3}([.,]\d{3})+", t):                 # groups of three digits: thousands
+        t = re.sub("[.,]", "", t)
+    try:
+        return float(t.replace(",", "."))
+    except ValueError:
+        return np.nan
+
+
+def read_degrees(v):
+    """A coordinate, with a decimal point or a decimal comma."""
+    try:
+        return float(str(v).strip().replace(",", "."))
+    except ValueError:
+        return np.nan
+
+
 REQUIRED = ["latitude", "longitude", "fiyat_tl", "m2", "imar_durumu"]
 OPTIONAL = ["kaks_emsal", "gabari", "tapu_durumu", "kimden", "ilan_tarihi", "mahalle"]
 
@@ -1255,8 +1485,8 @@ def validate(df):
     for c in OPTIONAL:
         if c not in df:
             df[c] = np.nan
-    for c in ["latitude", "longitude", "fiyat_tl", "m2"]:
-        df[c] = pd.to_numeric(df[c].astype(str).str.replace(r"[^\d.\-]", "", regex=True), errors="coerce")
+    for c, read in [("latitude", read_degrees), ("longitude", read_degrees), ("fiyat_tl", read_number), ("m2", read_number)]:
+        df[c] = df[c].map(read).astype(float)
     problems = []
     for r in df.itertuples():
         p = []
@@ -1331,6 +1561,13 @@ def spatial_cv(X, y, xs, ys):
 def page_upload():
     page_top(T("Use your own listings"), T("Upload a CSV or GeoJSON file to get an estimate for every row, and retrain the "
                                            "model with your data if you like."), plain=True)
+    if st.session_state.model is not model0:
+        st.success(T("All pages now use the retrained model: {model}.", model=model_label()))
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.page_link(PAGE_MAP, label=T("See the updated value map"), icon=":material/map:")
+            if st.button(T("Go back to the original model")):
+                st.session_state.model, st.session_state.model_version = model0, (MODEL_VERSION, MODEL_DATE)
+                st.rerun()
     st.write(T("Required columns: {required}; optional: {optional}. Zoning values: Tarla, Villa, Konut, Ticari, Bağ & "
                "Bahçe. Do **not** include seller names or phone numbers.", required=f"`{'`, `'.join(REQUIRED)}`",
                optional=f"`{'`, `'.join(OPTIONAL)}`"))
@@ -1343,6 +1580,8 @@ def page_upload():
                        "application/geo+json")
     st.caption(T("GeoJSON: points or parcel polygons with the same properties. For a polygon the centroid is used as "
                  "the location, and m² is calculated from the polygon if it is not given."))
+    st.caption(T("Prices and areas can be written as 3000000, 3.000.000 or 3,000,000. The table below shows how each "
+                 "number was read."))
     up = st.file_uploader(T("Upload CSV or GeoJSON"), type=["csv", "geojson", "json"], key="upload")
     if not up:
         footer()
@@ -1351,7 +1590,7 @@ def page_upload():
         if up.name.lower().endswith((".geojson", ".json")):
             raw = read_geojson(up)
         else:
-            raw = pd.read_csv(up, sep=None, engine="python")
+            raw = pd.read_csv(up, sep=None, engine="python", dtype=str)     # text, so that 950.000 is not read as 950
     except Exception as e:
         st.error(T("Could not read the file: {error}", error=e))
         footer()
@@ -1373,12 +1612,10 @@ def page_upload():
     ok["predicted_tl_m2"] = np.round(np.exp(st.session_state.model.predict(X_new)), 0)
     ok["asking_tl_m2"] = np.round(ok.fiyat_tl / ok.m2, 0)
     ok["difference_%"] = np.round((ok.asking_tl_m2 / ok.predicted_tl_m2 - 1) * 100, 1)
-    ok["verdict"] = np.where(ok["difference_%"].abs() <= FAIR_BAND * 100, "fair",
-                             np.where(ok["difference_%"] > 0, "above estimate", "below estimate"))
+    ok["verdict"] = (ok["difference_%"] / 100).map(verdict)
     st.markdown("#### " + T("Predictions for the uploaded listings"))
-    words = {"fair": "Fair", "above estimate": "Overpriced", "below estimate": "Unfair"}      # as on the Price check page
     shown = ok[REQUIRED + ["asking_tl_m2", "predicted_tl_m2", "difference_%", "verdict"]]
-    st.dataframe(shown.assign(verdict=shown.verdict.map(words).map(T)), hide_index=True, width="stretch", column_config={
+    st.dataframe(shown.assign(verdict=shown.verdict.map(T)), hide_index=True, width="stretch", column_config={
         "asking_tl_m2": T("Asked (TL/m²)"), "predicted_tl_m2": T("Estimate (TL/m²)"),
         "difference_%": T("Difference (%)"), "verdict": T("Verdict")})
     st.download_button(T("Download predictions (CSV)"), ok.to_csv(index=False).encode(), "uploaded_predictions.csv",
@@ -1398,27 +1635,36 @@ def page_upload():
             r2_old, rmse_old = spatial_cv(X_old, y_old, base.x_utm.values, base.y_utm.values)
             r2_new, rmse_new = spatial_cv(X_all, y_all, xs_all, ys_all)
             new_model = make_model().fit(X_all, y_all)
+            typical = {k: v for k, v in PROFILES["Tarla"].items() if k in FEATURES} | {"log_m2": float(np.log(1000))}
+            med_old, med_new = (float(np.median(predict(GRID, typical, m))) for m in (model0, new_model))
         st.session_state.retrained = new_model
+        st.session_state.retrain_count = st.session_state.get("retrain_count", 0) + 1
+        version = (f"{MODEL_VERSION}.{st.session_state.retrain_count}",
+                   datetime.now(ZoneInfo("Europe/Istanbul")).strftime("%Y-%m-%d %H:%M"))
+        st.session_state.retrained_version = version
         st.session_state.retrain_report = pd.DataFrame(
-            {"model": ["original data", "original + uploaded"], "listings": [len(y_old), len(y_all)],
+            {"model": ["Before: original data", "After: original + uploaded"],
+             "version": [MODEL_VERSION, version[0]], "date": [MODEL_DATE, version[1]], "listings": [len(y_old), len(y_all)],
              "spatial CV R²": [round(r2_old, 3), round(r2_new, 3)],
-             "RMSE (TL/m²)": [round(rmse_old), round(rmse_new)]})
+             "RMSE (TL/m²)": [round(rmse_old), round(rmse_new)],
+             "district median (TL/m²)": [round(med_old), round(med_new)]})
         st.session_state.combined = pd.concat([X_all, pd.DataFrame({"log_unit_tl_m2": y_all})], axis=1)
     if "retrained" in st.session_state:
         report = st.session_state.retrain_report
         st.dataframe(report.assign(model=report.model.map(T)), hide_index=True, width="stretch",
                      column_config={c: T(c) for c in report})
+        st.caption(T("The district median is for a typical Tarla parcel of 1,000 m² and is the 100 of the price index. The "
+                     "price map and the index change on every page when you use the retrained model."))
         c1, c2, c3 = st.columns(3)
         if c1.button(T("Use the retrained model in this session")):
-            st.session_state.model, st.session_state.model_name = st.session_state.retrained, "retrained (session)"
+            st.session_state.model = st.session_state.retrained
+            st.session_state.model_version = st.session_state.retrained_version
             st.rerun()
         buf = io.BytesIO(); joblib.dump(st.session_state.retrained, buf)
-        c2.download_button(T("Retrained model (.joblib)"), buf.getvalue(), "retrained_model.joblib")
+        c2.download_button(T("Retrained model (.joblib)"), buf.getvalue(),
+                           f"golbasi_model_v{st.session_state.retrained_version[0]}.joblib")
         c3.download_button(T("Combined training data (CSV)"), st.session_state.combined.to_csv(index=False).encode(),
                            "combined_training_data.csv", "text/csv")
-    if st.session_state.model is not model0 and st.button(T("Go back to the original model")):
-        st.session_state.model, st.session_state.model_name = model0, f"{INFO['best_model']} (original)"
-        st.rerun()
     footer()
 
 
@@ -1463,6 +1709,9 @@ def page_about():
     c4.download_button(T("Listings – value_points.shp (zipped shapefile)"), shapefile_zip(pts, "value_points"),
                        "value_points_shp.zip", "application/zip")
     c5.download_button(T("Listings (GeoJSON)"), geojson_bytes(pts), "value_points.geojson", "application/geo+json")
+    st.download_button(T("Listings with all features – value_points.gpkg (GeoPackage)"),
+                       (ROOT / "outputs/value_points.gpkg").read_bytes(), "value_points.gpkg",
+                       "application/geopackage+sqlite3")
     c6.download_button(T("District boundary (GeoJSON)"), (ROOT / "outputs/golbasi_boundary.geojson").read_bytes(),
                        "golbasi_boundary.geojson", "application/geo+json")
     footer()
@@ -1471,17 +1720,18 @@ def page_about():
 # ----------------------------------------------------------------- navigation
 st.logo(district_logo(T("Land Value")), size="large")
 if st.session_state.pop("clear_place", False):      # a place chosen on the budget page replaces an earlier search
-    st.session_state.place = None
+    st.session_state.place = st.session_state.listing = st.session_state.map_listing = None
 keep_choices()
 st.segmented_control(T("Language"), ["en", "tr"], format_func=str.upper, required=True, key="lang",
                      label_visibility="collapsed")
 PAGE_MAP = st.Page(page_map, title=T("Value map"), icon=":material/map:", default=True)
 PAGE_FAIR = st.Page(page_fair, title=T("Price check"), icon=":material/balance:", url_path="price-check")
+PAGE_LISTINGS = st.Page(page_listings, title=T("Listings"), icon=":material/location_on:", url_path="listings")
 st.navigation([
     PAGE_MAP, PAGE_FAIR,
     st.Page(page_budget, title=T("Budget search"), icon=":material/search:", url_path="budget"),
     st.Page(page_whatif, title=T("What if"), icon=":material/add_location_alt:", url_path="what-if"),
-    st.Page(page_listings, title=T("Listings"), icon=":material/location_on:", url_path="listings"),
+    PAGE_LISTINGS,
     st.Page(page_upload, title=T("Your data"), icon=":material/upload_file:", url_path="your-data"),
     st.Page(page_about, title=T("About"), icon=":material/info:", url_path="about"),
 ], position="top").run()

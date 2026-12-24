@@ -19,8 +19,8 @@ ABOUT = """
   predicts the logarithm of the price, so each reason multiplies the price. To show TL per m², the difference between the
   average listing (the model's mean prediction, a geometric mean) and the estimate is shared out in proportion to the
   SHAP values.
-- **Decision support:** value-class filter, budget and best-value search, and "what if" scenarios (hospital, school,
-  shop, road, metro proxy).
+- **Decision support:** value-class filter, listings with their details and estimates, search by budget, area and zoning
+  with the best-value places and listings, and "what if" scenarios (emsal, hospital, school, shop, road, metro proxy).
 """
 
 TR = {
@@ -40,8 +40,8 @@ TR = {
   fiyatın logaritmasını tahmin eder; bu nedenle her neden fiyatı bir katsayıyla çarpar. m² başına TL göstermek için
   ortalama ilan (modelin ortalama tahmini, geometrik ortalama) ile tahmin arasındaki fark, SHAP değerleriyle orantılı
   olarak paylaştırılır.
-- **Karar desteği:** değer sınıfı filtresi, bütçeye göre ve en uygun yer araması, yeni tesis senaryoları (hastane, okul,
-  mağaza, yol, yaklaşık metro).
+- **Karar desteği:** değer sınıfı filtresi, ayrıntıları ve tahminleriyle ilanlar, bütçe, alan ve imar durumuna göre arama
+  ile en avantajlı yerler ve ilanlar, senaryolar (emsal, hastane, okul, mağaza, yol, yaklaşık metro).
 """,
     "A GIS and ML-Based Land Parcel Valuation System for Decision Support – Gölbaşı (Ankara)":
         "Karar Destek Amaçlı CBS ve Makine Öğrenmesi Tabanlı Arazi Parseli Değerleme Sistemi – Gölbaşı (Ankara)",
@@ -51,13 +51,13 @@ TR = {
     "Disclaimer": "Yasal uyarı",
     "This is a student project for education only. The values are estimates of a machine-learning model trained on a "
     "small number of asking prices from publicly visible online listings (Gölbaşı, Nov–Dec 2026). Asking prices are not "
-    "sale prices, and the model has a typical error of tens of percent. The results are <b>not an official or licensed "
-    "valuation</b> and must not be the only basis for buying, selling, lending or tax decisions. No personal data "
+    "sale prices, and the model has a typical error of tens of percent. The results are <b>guidance only, not an official "
+    "appraisal by a licensed valuation expert</b>, and must not be the only basis for buying, selling, lending or tax decisions. No personal data "
     "(seller names, phone numbers, ad URLs) is stored or shown.":
         "Bu, yalnızca eğitim amaçlı bir öğrenci projesidir. Değerler, herkese açık internet ilanlarındaki az sayıda "
         "istenen fiyatla (Gölbaşı, Kasım–Aralık 2026) eğitilmiş bir makine öğrenmesi modelinin tahminleridir. İstenen "
-        "fiyat satış fiyatı değildir ve modelin tipik hatası yüzde onlarca düzeyindedir. Sonuçlar <b>resmî veya lisanslı "
-        "bir değerleme değildir</b>; alım, satım, kredi veya vergi kararlarının tek dayanağı olmamalıdır. Kişisel veri "
+        "fiyat satış fiyatı değildir ve modelin tipik hatası yüzde onlarca düzeyindedir. Sonuçlar <b>yalnızca yol göstericidir, lisanslı bir "
+        "değerleme uzmanının resmî değerlemesi değildir</b>; alım, satım, kredi veya vergi kararlarının tek dayanağı olmamalıdır. Kişisel veri "
         "(satıcı adı, telefon numarası, ilan bağlantısı) saklanmaz ve gösterilmez.",
 
     # ---- menu
@@ -88,10 +88,7 @@ TR = {
     "Shared title (hisseli tapu)": "Hisseli tapu",
     "Sold by owner (sahibinden)": "Sahibinden satılık",
     "Model in use: {model}": "Kullanılan model: {model}",
-    "XGBoost": "XGBoost",
-    "(original)": "(özgün)",
-    "retrained": "yeniden eğitilmiş",
-    "(session)": "(bu oturum)",
+    "{name}, version {version} ({date})": "{name}, sürüm {version} ({date})",
     "Place": "Konum",
     "Choose a mahalle or type 39.79, 32.80": "Mahalle seçin veya 39.79, 32.80 yazın",
     "That place was not found. Choose a mahalle from the list, or type latitude and longitude like this: 39.79, 32.80":
@@ -127,7 +124,30 @@ TR = {
     "listings closest to it.":
         "O noktadaki {area} m² büyüklüğünde bir parselin (imar durumu: {zoning}) tahminî fiyatını, tipik fiyat aralığını "
         "ve en yakın ilanları görürsünüz.",
-    "You can also pick a mahalle in the Place box.": "Konum kutusundan bir mahalle de seçebilirsiniz.",
+    "Click a dot to see that listing, or pick a mahalle in the Place box.":
+        "Bir ilanı görmek için noktasına tıklayın veya Konum kutusundan bir mahalle seçin.",
+    "Guidance only, not an official appraisal.": "Yalnızca yol göstericidir, resmî bir değerleme değildir.",
+    "Street map": "Sokak haritası",
+    "Listing {n}, {place}": "İlan {n}, {place}",
+    "Asking price: <b>{total}</b>, {unit} TL/m²": "İstenen fiyat: <b>{total}</b>, {unit} TL/m²",
+    "{p} above the estimate": "tahminin {p} üzerinde",
+    "{p} below the estimate": "tahminin {p} altında",
+    "The model learned from this listing too, so the estimate can lie closer to the asking price than for a new advert. "
+    "Guidance only, not an official appraisal.":
+        "Model bu ilandan da öğrendi; bu nedenle tahmin, istenen fiyata yeni bir ilana göre daha yakın olabilir. Yalnızca "
+        "yol göstericidir, resmî bir değerleme değildir.",
+    "The price of this listing is so far from its neighbours that it was left out of the model. Guidance only, not an "
+    "official appraisal.":
+        "Bu ilanın fiyatı komşularından çok farklı olduğu için model dışında bırakıldı. Yalnızca yol göstericidir, resmî bir "
+        "değerleme değildir.",
+    "Open this listing in Price check": "Bu ilanı Fiyat kontrolünde aç",
+    "Listing details": "İlan ayrıntıları",
+    "Area": "Alan",
+    "KAKS / emsal": "KAKS / emsal",
+    "Gabari": "Gabari",
+    "Advert date": "İlan tarihi",
+    "not given": "belirtilmemiş",
+    "no limit": "serbest",
     "Near {place}": "{place} yakını",
     "million TL": "milyon TL",
     "<b>{total}</b> for {area} m²": "{area} m² için <b>{total}</b>",
@@ -194,14 +214,17 @@ TR = {
 
     # ---- price check
     "Is the asking price fair?": "İstenen fiyat makul mü?",
-    "Enter the parcel, its place and the price in the advert. A price within ±{p} of the model estimate is called fair.":
-        "Parseli, konumunu ve ilandaki fiyatı girin. Model tahmininden en fazla ±{p} farklı olan fiyat makul sayılır.",
+    "Enter the parcel, its place and the price in the advert, or choose one of our listings. A price within ±{p} of the "
+    "model estimate is called fair.":
+        "Parseli, konumunu ve ilandaki fiyatı girin veya ilanlarımızdan birini seçin. Model tahmininden en fazla ±{p} farklı olan fiyat makul sayılır.",
+    "Choose a listing (optional)": "Bir ilan seçin (isteğe bağlı)",
+    "Mahalle, zoning or number": "Mahalle, imar veya numara",
     "Asking price (total TL)": "İstenen fiyat (toplam TL)",
     "<b>{total} TL</b> in total<br><b>{unit} TL</b> per m²": "Toplam <b>{total} TL</b><br>m² başına <b>{unit} TL</b>",
     "Fair": "Makul",
     "The asking price is within ±{p} of the estimate.": "İstenen fiyat ile tahmin arasındaki fark ±{p} sınırının içinde.",
     "Overpriced": "Fazla pahalı",
-    "Unfair": "Makul değil",
+    "Underpriced": "Fazla ucuz",
     "The price is too high: {p} above the estimate.": "Fiyat çok yüksek: tahminin {p} üzerinde.",
     "The price is too low: {p} below the estimate.": "Fiyat çok düşük: tahminin {p} altında.",
     "The price is far too high: {x} times the estimate.": "Fiyat aşırı yüksek: tahminin {x} katı.",
@@ -215,10 +238,10 @@ TR = {
         "Fırsat olabilir veya bir nedeni vardır: hisseli tapu, yol bağlantısının olmaması veya hukuki sorunlar. Dikkatle "
         "inceleyin.",
     "Place: near {place} ({xy}). Estimate: {est} TL/m². The model's typical error ({err}) is larger than the ±{p} band, "
-    "so treat this as a first indication, not a final judgement. The curve assumes evenly spread (normal) errors on a "
+    "so treat this as guidance only, not an official appraisal. The curve assumes evenly spread (normal) errors on a "
     "log price scale.":
         "Konum: {place} yakını ({xy}). Tahmin: {est} TL/m². Modelin tipik hatası ({err}) ±{p} bandından büyüktür; bu "
-        "nedenle sonucu kesin bir yargı değil, ilk fikir olarak değerlendirin. Eğri, hataların logaritmik fiyat ölçeğinde "
+        "nedenle sonuç yalnızca yol göstericidir, resmî bir değerleme değildir. Eğri, hataların logaritmik fiyat ölçeğinde "
         "normal dağıldığını varsayar.",
     "Estimate": "Tahmin",
     "Asking price": "İstenen fiyat",
@@ -227,16 +250,28 @@ TR = {
 
     # ---- listings
     "Land listings": "Arazi ilanları",
-    "{n} land adverts collected in December 2026. The prices are asking prices.":
-        "Aralık 2026'da toplanan {n} arazi ilanı. Fiyatlar, satıcıların istediği fiyatlardır.",
+    "Search {n} real land adverts by budget, area and zoning, and see which ones are good value. The prices are asking "
+    "prices, collected in December 2026.":
+        "{n} gerçek arazi ilanını bütçeye, alana ve imar durumuna göre arayın ve hangilerinin avantajlı olduğunu görün. "
+        "Fiyatlar, Aralık 2026'da toplanan istenen fiyatlardır.",
+    "Budget: total price up to (TL)": "Bütçe: en yüksek toplam fiyat (TL)",
+    "No limit": "Sınır yok",
+    "Area from (m²)": "En az alan (m²)",
+    "Area to (m²)": "En çok alan (m²)",
+    "Click a class to show only those listings": "Yalnızca o ilanları görmek için bir sınıfa tıklayın",
+    "Best-value listings": "En avantajlı ilanlar",
+    "None of these listings is asked more than {p} below its estimate.":
+        "Bu ilanların hiçbirinde istenen fiyat, tahminin {p} kadar veya daha fazla altında değil.",
+    "Best value = asking price furthest below the model estimate. There can be a reason for a low price, so check the "
+    "title, the road access and the zoning. The model learned from these listings too.":
+        "En avantajlı = istenen fiyatı model tahmininin en çok altında olan ilan. Düşük fiyatın bir nedeni olabilir; tapuyu, "
+        "yol bağlantısını ve imar durumunu kontrol edin. Model bu ilanlardan da öğrenmiştir.",
     "Zoning": "İmar durumu",
     "All": "Tümü",
     "Search": "Ara",
     "Mahalle, zoning, title type": "Mahalle, imar, tapu türü",
-    "Price (TL/m²)": "Fiyat (TL/m²)",
-    "Area (m²)": "Alan (m²)",
-    "No listings match. Remove a filter or widen the price and area ranges.":
-        "Eşleşen ilan yok. Bir filtreyi kaldırın veya fiyat ve alan aralıklarını genişletin.",
+    "No listings match. Remove a filter, or raise the budget or the area.":
+        "Eşleşen ilan yok. Bir filtreyi kaldırın veya bütçeyi ya da alanı artırın.",
     "**{n} of {total} listings**, median {v} TL/m²": "**{total} ilandan {n} tanesi**, medyan {v} TL/m²",
     "Asking price (TL/m²)": "İstenen fiyat (TL/m²)",
     "Median asking price by mahalle": "Mahallelere göre istenen medyan fiyat",
@@ -262,6 +297,7 @@ TR = {
     "for their price.":
         "Parselinizin bütçeye nerede uyduğunu ve uygun fiyatlı yerlerden hangilerinin fiyatına göre şehre ve hizmetlere en "
         "iyi erişimi sunduğunu görün.",
+    "To search the real adverts by budget, open Listings": "Gerçek ilanları bütçeye göre aramak için İlanlar sayfasını açın",
     "Total budget (TL)": "Toplam bütçe (TL)",
     "Maximum price per m²": "En yüksek m² fiyatı",
     "Optional conditions (km, 0 = no limit)": "İsteğe bağlı en fazla mesafe (km, 0 = sınır yok)",
@@ -296,12 +332,15 @@ TR = {
     "Affordable cells (CSV)": "Bütçeye uygun hücreler (CSV)",
 
     # ---- what if
-    "What if something new is built?": "Yeni bir tesis yapılırsa ne olur?",
-    "Choose a facility and a place. The app updates the distances of every map cell and predicts the land values again "
-    "with the same model.":
-        "Bir tesis ve konum seçin. Uygulama her harita hücresinin mesafelerini günceller ve arazi değerlerini aynı modelle "
-        "yeniden tahmin eder.",
-    "New facility": "Yeni tesis",
+    "What if something changes?": "Bir şey değişirse ne olur?",
+    "Raise the emsal, or build a hospital, school, shop, road or metro station, and see how the estimated land values "
+    "change.":
+        "Emsali artırın veya hastane, okul, mağaza, yol ya da metro istasyonu ekleyin; tahminî arazi değerlerinin nasıl "
+        "değiştiğini görün.",
+    "What changes?": "Ne değişiyor?",
+    "Emsal (KAKS)": "Emsal (KAKS)",
+    "KAKS / emsal now": "Şimdiki KAKS / emsal",
+    "KAKS / emsal after the change": "Değişiklikten sonraki KAKS / emsal",
     "Hospital / health centre": "Hastane / sağlık merkezi",
     "Shop / market": "Mağaza / market",
     "New main-road access": "Yeni ana yol bağlantısı",
@@ -311,7 +350,7 @@ TR = {
     "prediction. Choose another facility.":
         "Modelimizde park değişkeni yok (parklara uzaklığı kullanmadık, rapora bakın); bu nedenle park tahmini "
         "değiştiremez. Başka bir tesis seçin.",
-    "Value at the site": "Tesis yerindeki değer",
+    "Value at the chosen place": "Seçilen yerdeki değer",
     "Cells that change ≥ 1%": "En az %1 değişen hücreler",
     "Median change there": "Bu hücrelerde medyan değişim",
     "New district median": "Yeni ilçe medyanı",
@@ -348,6 +387,9 @@ TR = {
     "and m² is calculated from the polygon if it is not given.":
         "GeoJSON: aynı özelliklere sahip noktalar veya parsel poligonları. Poligonlarda konum olarak merkez nokta "
         "kullanılır; m² verilmemişse poligondan hesaplanır.",
+    "Prices and areas can be written as 3000000, 3.000.000 or 3,000,000. The table below shows how each number was read.":
+        "Fiyat ve alanlar 3000000, 3.000.000 veya 3,000,000 olarak yazılabilir. Aşağıdaki tablo her sayının nasıl okunduğunu "
+        "gösterir.",
     "Upload CSV or GeoJSON": "CSV veya GeoJSON yükle",
     "Could not read the file: {error}": "Dosya okunamadı: {error}",
     "Missing required columns: {cols}": "Eksik zorunlu sütunlar: {cols}",
@@ -376,8 +418,17 @@ TR = {
     "listings": "ilan sayısı",
     "spatial CV R²": "mekânsal ÇD R²",
     "RMSE (TL/m²)": "RMSE (TL/m²)",
-    "original data": "özgün veri",
-    "original + uploaded": "özgün + yüklenen",
+    "version": "sürüm",
+    "date": "tarih",
+    "district median (TL/m²)": "ilçe medyanı (TL/m²)",
+    "Before: original data": "Önce: özgün veri",
+    "After: original + uploaded": "Sonra: özgün + yüklenen",
+    "The district median is for a typical Tarla parcel of 1,000 m² and is the 100 of the price index. The price map and "
+    "the index change on every page when you use the retrained model.":
+        "İlçe medyanı, 1.000 m² büyüklüğünde tipik bir tarla içindir ve fiyat endeksinin 100 değeridir. Yeniden eğitilen "
+        "modeli kullandığınızda fiyat haritası ve endeks tüm sayfalarda değişir.",
+    "All pages now use the retrained model: {model}.": "Tüm sayfalar artık yeniden eğitilen modeli kullanıyor: {model}.",
+    "See the updated value map": "Güncellenen değer haritasını gör",
     "Use the retrained model in this session": "Yeniden eğitilen modeli bu oturumda kullan",
     "Retrained model (.joblib)": "Yeniden eğitilen model (.joblib)",
     "Combined training data (CSV)": "Birleşik eğitim verisi (CSV)",
@@ -407,6 +458,8 @@ TR = {
     "Listings (CSV)": "İlanlar (CSV)",
     "30 m value map (GeoTIFF)": "30 m değer haritası (GeoTIFF)",
     "Listings – value_points.shp (zipped shapefile)": "İlanlar – value_points.shp (sıkıştırılmış shapefile)",
+    "Listings with all features – value_points.gpkg (GeoPackage)":
+        "Tüm değişkenlerle ilanlar – value_points.gpkg (GeoPackage)",
     "Listings (GeoJSON)": "İlanlar (GeoJSON)",
     "District boundary (GeoJSON)": "İlçe sınırı (GeoJSON)",
 }

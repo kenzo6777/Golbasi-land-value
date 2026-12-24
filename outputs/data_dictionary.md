@@ -1,6 +1,6 @@
 # Data dictionary – regression_dataset.csv
 
-Study area: Gölbaşı, Ankara. Listings collected manually from public ads, 25 Nov – 13 Dec 2026. Rows: 300 (299 used for modelling). Coordinate system of x_utm/y_utm: EPSG:32636.
+Study area: Gölbaşı, Ankara. Listings collected manually from public ads that were published 25 Nov – 18 Dec 2026. Rows: 300 (299 used for modelling). Coordinate system of x_utm/y_utm: EPSG:32636.
 
 Seller names, phone numbers, ad URLs and ad numbers are **not** included (kept privately).
 
