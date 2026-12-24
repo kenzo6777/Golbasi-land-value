@@ -94,10 +94,9 @@ st.markdown("""<style>
 [data-testid="stTopNavLink"][aria-current="page"] :is(span,p){font-weight:700}
 [data-testid="stMain"] [data-testid="stElementContainer"]:has(style){position:absolute}   /* no gap for style tags */
 /* language switch: in the top bar, just left of Streamlit's own buttons (Share, GitHub, menu) */
-[data-testid="stToolbarActions"]{anchor-name:--toolbar}
 [data-testid="stToolbar"] div:has(>[data-testid="stToolbarActions"]){margin-left:6.5rem}      /* keeps the menu clear of it */
-.st-key-lang{position:fixed;top:.9rem;right:14.2rem;z-index:1000000;width:auto!important}
-@supports (right:anchor(--toolbar left)){.st-key-lang{right:calc(anchor(--toolbar left) + .75rem)}}
+.st-key-lang{position:fixed;top:.9rem;left:auto;right:13.3rem;z-index:1000000;width:auto!important}
+body:has([data-testid="stToolbarActions"]:empty) .st-key-lang{right:3.7rem}      /* no Share or GitHub button shown */
 [data-testid="stToolbarActionButtonIcon"]{filter:brightness(0) invert(1)}
 .st-key-lang button{min-height:1.9rem;height:1.9rem;padding:0 .7rem;background:#0E3B43;border-color:#4C828C}
 .st-key-lang button p{color:#fff;font-weight:600}
@@ -205,7 +204,7 @@ st.markdown("""<style>
 @media (max-width:760px){
   .foot{grid-template-columns:1fr}.hero .who{display:none}   /* the same lines are in the footer */
   [data-testid="stToolbar"] div:has(>[data-testid="stToolbarActions"]){margin-left:0}
-  .st-key-lang{position:absolute;top:4.6rem;right:1rem;z-index:5}   /* no room in the top bar of a phone */
+  .st-key-lang{position:absolute;top:4.6rem;right:1rem!important;z-index:5}   /* no room in the top bar of a phone */
   .hero{min-height:31.5rem;padding-top:3.4rem}.top{padding-top:3.4rem}.hero .ridge{height:13rem;top:auto;bottom:3.6rem;right:-1rem}
   .top .ridge{display:none}.stMarkdown .hero .s{font-size:1.05rem}
   .verd{padding:1.3rem 1.1rem}
