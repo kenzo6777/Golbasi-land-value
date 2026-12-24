@@ -462,4 +462,108 @@ TR = {
         "Tüm değişkenlerle ilanlar – value_points.gpkg (GeoPackage)",
     "Listings (GeoJSON)": "İlanlar (GeoJSON)",
     "District boundary (GeoJSON)": "İlçe sınırı (GeoJSON)",
+
+    # ---- guide
+    "Guide": "Rehber",
+    "New here? Read the guide": "İlk kez mi buradasınız? Rehberi okuyun",
+    "How to use this website": "Bu site nasıl kullanılır?",
+    "A short guide for your first visit: what each page does, and what the colours on the map mean.":
+        "İlk ziyaretiniz için kısa bir rehber: her sayfa ne işe yarar, haritadaki renkler ne anlama gelir?",
+    "This website estimates the price of land anywhere in Gölbaşı. A computer model learned from {n} land adverts "
+    "how the price depends on the place, the zoning, the size and what is nearby.":
+        "Bu site, Gölbaşı'nın her yerindeki arazi fiyatını tahmin eder. Bir bilgisayar modeli; fiyatın konuma, imar "
+        "durumuna, büyüklüğe ve yakındaki yerlere nasıl bağlı olduğunu {n} arazi ilanından öğrendi.",
+    "Start here": "Buradan başlayın",
+    "<b>Describe the parcel.</b> On the Value map page, choose its zoning and write its area in the white box.":
+        "<b>Parseli tanımlayın.</b> Değer haritası sayfasındaki beyaz kutuda imar durumunu seçin ve alanı yazın.",
+    "<b>Choose the place.</b> Click the map, or pick a mahalle in the Place box. Each dot is a real advert: click "
+    "it to see its details.":
+        "<b>Konumu seçin.</b> Haritaya tıklayın veya Konum kutusundan bir mahalle seçin. Her nokta gerçek bir ilandır; "
+        "ayrıntılarını görmek için noktaya tıklayın.",
+    "<b>Read the estimate.</b> You see the price per m², the total price and the reasons for it.":
+        "<b>Tahmini okuyun.</b> m² fiyatını, toplam fiyatı ve nedenlerini görürsünüz.",
+    "<b>Check an advert.</b> Open Price check and write the asking price, or choose one of our listings. The answer"
+    " is Fair, Overpriced or Underpriced.":
+        "<b>Bir ilanı kontrol edin.</b> Fiyat kontrolü sayfasını açın ve istenen fiyatı yazın veya ilanlarımızdan "
+        "birini seçin. Sonuç Makul, Fazla pahalı veya Fazla ucuz olur.",
+    "What the colours mean": "Renkler ne anlama gelir?",
+    "A field (Tarla) of 1,000 m²": "1.000 m² tarla",
+    "Villa land of 1,000 m²": "1.000 m² villa imarlı arsa",
+    "The same field as a price index": "Aynı tarla, fiyat endeksi olarak",
+    "District median: {v} TL/m²": "İlçe medyanı: {v} TL/m²",
+    "District median: 100": "İlçe medyanı: 100",
+    "<b>Colours show the order, numbers show the price.</b> On the price map the palest colour is always about the "
+    "cheapest 10% of the district, and the darkest about the dearest 3%. So the field map and the villa map look "
+    "alike, but the villa prices are much higher. Always read the numbers.":
+        "<b>Renkler sıralamayı, sayılar fiyatı gösterir.</b> Fiyat haritasında en açık renk her zaman ilçenin yaklaşık "
+        "en ucuz %10'luk, en koyu renk ise yaklaşık en pahalı %3'lük bölümüdür. Bu nedenle tarla ve villa haritaları "
+        "birbirine benzer, ancak villa fiyatları çok daha yüksektir. Her zaman sayılara bakın.",
+    "On the price index map, blue-green is cheaper than the district median and pink is dearer.":
+        "Fiyat endeksi haritasında mavi-yeşil yerler ilçe medyanından ucuz, pembe yerler daha pahalıdır.",
+    "What happens when you change something": "Bir şeyi değiştirdiğinizde ne olur?",
+    "You change": "Değiştirdiğiniz",
+    "What you see": "Gördüğünüz",
+    "Do prices change?": "Fiyatlar değişir mi?",
+    "Yes": "Evet",
+    "No": "Hayır",
+    "Zoning, area or More details": "İmar durumu, alan veya Diğer ayrıntılar",
+    "Every price is estimated again. The numbers under the colours and the district median change.":
+        "Bütün fiyatlar yeniden tahmin edilir. Renklerin altındaki sayılar ve ilçe medyanı değişir.",
+    "A place or a click on the map": "Konum veya haritada tıklanan yer",
+    "The pin moves there, and the estimate beside the map is for that place.":
+        "İşaret oraya taşınır ve haritanın yanındaki tahmin o yer için gösterilir.",
+    "A click on a dot": "Tıklanan ilan noktası",
+    "You see that advert's details and asking price, beside the model's estimate.":
+        "O ilanın ayrıntılarını ve istenen fiyatını, modelin tahminiyle birlikte görürsünüz.",
+    "The map compares each place with the district median, which is 100. A place with 200 costs twice as much.":
+        "Harita her yeri ilçe medyanıyla (100) karşılaştırır. Endeksi 200 olan bir yer iki kat pahalıdır.",
+    "A colour under the map": "Haritanın altındaki bir renk",
+    "Only the places in that price class stay visible. Click it again to undo.":
+        "Yalnızca o fiyat sınıfındaki yerler görünür kalır. Geri almak için yeniden tıklayın.",
+    "The Listings switch": "İlanlar düğmesi",
+    "The dots show or hide. Each dot is a real land advert.":
+        "Noktalar görünür veya gizlenir. Her nokta gerçek bir arazi ilanıdır.",
+    "The Street map box": "Sokak haritası kutusu",
+    "The streets behind the colours show or hide.": "Renklerin arkasındaki sokaklar görünür veya gizlenir.",
+    "Only the language changes.": "Yalnızca dil değişir.",
+    "What each page does": "Her sayfa ne işe yarar?",
+    "Shows the estimated price everywhere in the district, and explains the price of the place you choose.":
+        "İlçenin her yerindeki tahminî fiyatı gösterir ve seçtiğiniz yerin fiyatını açıklar.",
+    "Compares an asking price with the estimate. Fair is within 15%, Overpriced is more than 15% above, and "
+    "Underpriced is more than 15% below. That may be a bargain, or there may be a problem.":
+        "İstenen fiyatı tahminle karşılaştırır. Makul: fark en fazla %15. Fazla pahalı: %15'ten fazla yüksek. Fazla "
+        "ucuz: %15'ten fazla düşük; bu bir fırsat olabilir veya bir sorun bulunabilir.",
+    "Shows which places fit your budget, and the 10 with the best access to the city and services for their price.":
+        "Bütçenize uyan yerleri ve fiyatına göre şehre ve hizmetlere erişimi en iyi 10 yeri gösterir.",
+    "Tests what a higher emsal, or a new hospital, school, shop or road, would do to the estimates. Here the "
+    "colours show the change, not the price.":
+        "Daha yüksek bir emsalin ya da yeni bir hastane, okul, mağaza veya yolun tahminleri nasıl değiştireceğini "
+        "dener. Burada renkler fiyatı değil, değişimi gösterir.",
+    "Searches the real adverts by total budget, area and zoning. The numbers on the map mark the best-value ones: "
+    "those furthest below their estimate.":
+        "Gerçek ilanları toplam bütçeye, alana ve imar durumuna göre arar. Haritadaki numaralar en avantajlı ilanları, "
+        "yani tahminin en çok altında olanları gösterir.",
+    "Gives an estimate for every advert in your own file, and can train the model again with them.":
+        "Kendi dosyanızdaki her ilan için tahmin verir ve modeli bu ilanlarla yeniden eğitebilir.",
+    "Explains the data, the method and the accuracy, and has all the files to download.":
+        "Veriyi, yöntemi ve doğruluğu açıklar; bütün dosyalar buradan indirilebilir.",
+    "Words to know": "Bilinmesi gereken terimler",
+    "Word": "Terim",
+    "Meaning": "Anlamı",
+    "The price of one square metre in Turkish lira.": "Bir metrekarenin Türk lirası cinsinden fiyatı.",
+    "A neighbourhood or village.": "Yerleşim birimi; köyden mahalleye dönüşen yerler de dahildir.",
+    "What the land may officially be used for. Tarla is a field. Villa and Konut are for houses.":
+        "Arazinin resmî olarak ne için kullanılabileceği. Tarla tarım arazisidir; Villa ve Konut imarlı arsalara ev "
+        "yapılabilir.",
+    "How much floor area may be built. KAKS 0.20 on 1,000 m² allows 200 m².":
+        "Yapılabilecek toplam inşaat alanının oranı. 1.000 m² arsada KAKS 0,20 ise 200 m² inşaat yapılabilir.",
+    "The maximum building height in metres.": "Metre cinsinden en fazla bina yüksekliği.",
+    "A shared title: several people own the land together.": "Arazinin birden fazla kişiye ait olduğu ortak tapu.",
+    "Median": "Medyan",
+    "The middle value: half of the district is cheaper, half is dearer.":
+        "Ortadaki değer: ilçenin yarısı daha ucuz, yarısı daha pahalıdır.",
+    "<b>Remember:</b> the model learned from asking prices, not final sale prices, and it cannot see everything "
+    "about a parcel. The result is guidance only, not an official appraisal.":
+        "<b>Unutmayın:</b> Model, gerçekleşen satış fiyatlarından değil, istenen fiyatlardan öğrendi ve bir parselin "
+        "her özelliğini göremez. Sonuç yalnızca yol göstericidir, resmî bir değerleme değildir.",
 }

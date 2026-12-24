@@ -21,6 +21,7 @@ Google Earth Engine satellite layers, and publishes the result as an interactive
 | Page | What it does |
 |---|---|
 | Value map | Click any place, or the dot of a listing, for the estimated price, the listing's details and the reasons for the estimate. Price per m² or price index (district median = 100), with a filter by value class |
+| Guide | A short guide for first-time visitors: how to start, what the colours mean and what each page does |
 | Price check | Enter a parcel or choose a listing: **underpriced**, **fair** (within ±15 % of the estimate) or **overpriced** |
 | Budget search | The places that fit a total budget, and the 10 with the best access for their price |
 | What if | Scenarios: a higher emsal, or a new hospital, school, shop, road or metro station |
