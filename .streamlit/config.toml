@@ -6,7 +6,7 @@ secondaryBackgroundColor = "#EDF3F3"
 textColor = "#14292E"
 linkColor = "#1F6F7B"
 borderColor = "#C9D8D9"
-baseRadius = "4px"
+baseRadius = "8px"
 font = "Sofia Sans:https://fonts.googleapis.com/css2?family=Sofia+Sans:wght@400;500;600;700;800&display=swap, sans-serif"
 headingFont = "Sofia Sans Condensed:https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@600;700;800&display=swap, sans-serif"
 
