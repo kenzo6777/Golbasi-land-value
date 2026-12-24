@@ -1,8 +1,9 @@
-# Gölbaşı Land Value – GIS & ML Decision Support
+# A GIS and ML-Based Land Parcel Valuation System for Decision Support
+
+**Gölbaşı Land Value** (Gölbaşı district, Ankara, Türkiye)
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25430172.svg)](https://doi.org/10.5281/zenodo.25430172)
 
-**A GIS and machine-learning based land parcel valuation system for decision support** for Gölbaşı district (Ankara, Türkiye).
 Course: CME434 Geographic Information Systems, Karabük University  
 Supervisor: Dr. Öğr. Üyesi Sohaib K. M. Abujayyab
 
@@ -15,8 +16,20 @@ Supervisor: Dr. Öğr. Üyesi Sohaib K. M. Abujayyab
 
 ## What it does
 The project predicts the land price per m² (TL/m²) anywhere in Gölbaşı from listing data, OpenStreetMap distances and
-Google Earth Engine satellite layers, and publishes the result as an interactive Streamlit app (click-for-value,
-"Why this price?" reasons for every estimate, fair-price check ±15 %, search, filters, scenarios, price-index map, upload/validate, retrain, downloads, and a guide page for first-time visitors).
+Google Earth Engine satellite layers, and publishes the result as an interactive Streamlit app in English and Turkish.
+
+| Page | What it does |
+|---|---|
+| Value map | Click any place, or the dot of a listing, for the estimated price, the listing's details and the reasons for the estimate. Price per m² or price index (district median = 100), with a filter by value class |
+| Guide | A short guide for first-time visitors: how to start, what the colours mean and what each page does |
+| Price check | Enter a parcel or choose a listing: **underpriced**, **fair** (within ±15 % of the estimate) or **overpriced** |
+| Budget search | The places that fit a total budget, and the 10 with the best access for their price |
+| What if | Scenarios: a higher emsal, or a new hospital, school, shop, road or metro station |
+| Listings | Search the listings by total budget, area, zoning and value class; the best-value ones are numbered on the map |
+| Your data | Upload CSV or GeoJSON, check it, predict, retrain, and compare the accuracy before and after with the model version and date |
+| About | Method, accuracy, figures and all downloads |
+
+The app runs on its own files only. The street map behind the land values is optional and can be switched off on every map.
 
 ## Pipeline
 | Step | Script | Output |
@@ -43,8 +56,24 @@ Google Earth Engine satellite layers, and publishes the result as an interactive
 pip install -r requirements.txt
 streamlit run app.py
 ```
-To rebuild everything from the raw listings, run the scripts in `notebooks/` in order (01 → 06).
-Steps 02/03/06 need internet (Overpass API, Google Earth Engine account).
+To rebuild the results, install the extra packages of the pipeline and run the scripts in `notebooks/` in order:
+```bash
+pip install -r requirements-pipeline.txt
+```
+- `05_models.py` runs with the files in this repository.
+- `02` and `03` start from `outputs/value_points.gpkg` and need internet: Overpass API (OpenStreetMap) and a Google Earth
+  Engine account. They create the intermediate files in `data/`, which are not published.
+- `04` and `06` use those intermediate files, and `06` also needs the Google Earth Engine account.
+- `01_clean_listings.py` needs `data/listings_raw.csv`. It holds the ad numbers and URLs, so it is **not published**. Its
+  result, without those columns, is `outputs/value_points.*`.
+
+## Data files (`outputs/`)
+| File | Content |
+|---|---|
+| `value_points.csv` / `.geojson` / `.shp` | The 300 listings as points (WGS 84). The shapefile shortens column names to 10 characters |
+| `value_points.gpkg` | Layer `value_points` (the same) and layer `value_points_features` (with all model features) |
+| `regression_dataset.csv` | One row per listing: coordinates, target and all features |
+| `data_dictionary.md` | Name, unit and source of every column |
 
 ## Data and privacy
 Listings were collected manually from publicly visible ads (no scraping). Only the variables the model needs are
@@ -52,7 +81,8 @@ published (coordinates, price, m², zoning, date and derived features). Seller n
 ad numbers are **not** in this repository.
 
 ## Disclaimer
-Educational project. Values are model estimates based on asking prices, not official or licensed valuations.
+Educational project. The values are model estimates based on asking prices. They are guidance only, not an official
+appraisal by a licensed valuation expert.
 
 ## Contributions
 - **Souleymane NDOYE (2110205667):** study area and Sentinel-2 image, listing collection, GIS and satellite features, models, value map, web app
