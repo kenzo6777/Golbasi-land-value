@@ -15,6 +15,10 @@ ABOUT = """
   cross-validation** ({cv}). Best model: **{best}**.
 - **Map:** values predicted on a 30 m grid (the app uses a 90 m version) for a typical parcel. The parcel choices at the
   top of each page change it.
+- **Why this price?** The reasons under each estimate are SHAP values, calculated exactly for that parcel. The model
+  predicts the logarithm of the price, so each reason multiplies the price. To show TL per m², the difference between the
+  average listing (the model's mean prediction, a geometric mean) and the estimate is shared out in proportion to the
+  SHAP values.
 - **Decision support:** value-class filter, budget and best-value search, and "what if" scenarios (hospital, school,
   shop, road, metro proxy).
 """
@@ -32,6 +36,10 @@ TR = {
   Random Forest, XGBoost ve LightGBM. En iyi model: **{best}**.
 - **Harita:** tipik bir parsel için 30 m'lik ızgarada tahmin edilen değerler (uygulama 90 m'lik sürümü kullanır).
   Sayfaların üstündeki parsel seçimleri haritayı değiştirir.
+- **Neden bu fiyat?** Her tahminin altındaki nedenler, o parsel için tam olarak hesaplanan SHAP değerleridir. Model
+  fiyatın logaritmasını tahmin eder; bu nedenle her neden fiyatı bir katsayıyla çarpar. m² başına TL göstermek için
+  ortalama ilan (modelin ortalama tahmini, geometrik ortalama) ile tahmin arasındaki fark, SHAP değerleriyle orantılı
+  olarak paylaştırılır.
 - **Karar desteği:** değer sınıfı filtresi, bütçeye göre ve en uygun yer araması, yeni tesis senaryoları (hastane, okul,
   mağaza, yol, yaklaşık metro).
 """,
@@ -147,6 +155,42 @@ TR = {
     "Download this map": "Bu haritayı indir",
     "Grid values (CSV, 90 m)": "Izgara değerleri (CSV, 90 m)",
     "Map (GeoTIFF, 90 m, EPSG:32636)": "Harita (GeoTIFF, 90 m, EPSG:32636)",
+
+    # ---- why this price
+    "Why this price?": "Neden bu fiyat?",
+    "Start from the average listing. Each reason then adds or takes away TL per m².":
+        "Ortalama ilandan başlanır. Her neden m² başına TL ekler veya çıkarır.",
+    "Average listing": "Ortalama ilan",
+    "This estimate": "Bu tahmin",
+    "{n} smaller reasons": "Daha küçük {n} neden",
+    "Multiplies the price by {x}": "Fiyatı {x} ile çarpar",
+    "The reasons show how the model reached its estimate (SHAP values). They are patterns in the listings, not proof that "
+    "one thing causes a price.":
+        "Nedenler, modelin tahmine nasıl ulaştığını gösterir (SHAP değerleri). Bunlar ilanlardaki örüntülerdir; bir "
+        "etkenin fiyata yol açtığını kanıtlamaz.",
+    "Zoning and building rights": "İmar durumu ve yapılaşma hakkı",
+    "Parcel size": "Parsel büyüklüğü",
+    "Title and seller": "Tapu ve satıcı",
+    "Distance to Ankara centre": "Ankara merkezine uzaklık",
+    "Distance to Gölbaşı centre": "Gölbaşı merkezine uzaklık",
+    "Distance to a health facility": "Sağlık kuruluşuna uzaklık",
+    "Distance to a shop": "Mağazaya uzaklık",
+    "Distance to a school": "Okula uzaklık",
+    "Services within 2 km": "2 km içindeki hizmetler",
+    "Distance to a main road": "Ana yola uzaklık",
+    "Distance to a motorway": "Otoyola uzaklık",
+    "Distance to a lake": "Göle uzaklık",
+    "Distance to industry": "Sanayiye uzaklık",
+    "Buildings, fields and night lights": "Yapılar, tarlalar ve gece ışıkları",
+    "Height and slope": "Yükseklik ve eğim",
+    "KAKS not given": "KAKS belirtilmemiş",
+    "Shared title": "Hisseli tapu",
+    "Single title": "Müstakil tapu",
+    "sold by owner": "sahibinden",
+    "sold by an agency": "emlak ofisinden",
+    "Within 500 m: {built} built-up, {crop} cropland": "500 m içinde: {built} yapılaşma, {crop} tarım alanı",
+    "{h} m above sea level, slope {s}°": "Deniz seviyesinden {h} m yüksekte, eğim {s}°",
+    "{here} (typical listing: {usual})": "{here} (tipik ilan: {usual})",
 
     # ---- price check
     "Is the asking price fair?": "İstenen fiyat makul mü?",

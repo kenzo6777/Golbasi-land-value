@@ -170,6 +170,32 @@ body:has([data-testid="stToolbarActions"]:empty) .st-key-lang{right:3.7rem}     
 .st-key-result [data-testid="stPageLink"] a{background:#B4235A;justify-content:center;padding:.6rem 1rem;border-radius:8px}
 .st-key-result [data-testid="stPageLink"] a:hover{background:#8A1450}
 .st-key-result [data-testid="stPageLink"] a :is(p,span){color:#fff;font-weight:700}
+/* "Why this price?": from the average listing to the estimate, one row per reason */
+.reasons{margin:1.2rem 0 .9rem;font-variant-numeric:tabular-nums}
+.stMarkdown .reasons p{margin:0}
+.stMarkdown .reasons .h{font-family:"Sofia Sans Condensed",sans-serif;font-weight:800;font-size:1.9rem;line-height:1.1;
+  color:#0E3B43}
+.stMarkdown .reasons .lead{font-size:.95rem;line-height:1.45;margin:.25rem 0 .7rem;max-width:44em}
+.reasons .sum,.reasons .why1,.reasons summary{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:1rem;
+  align-items:baseline}
+.reasons .sum{border-top:2px solid #0E3B43;padding:.45rem 0;font-weight:700}
+.reasons .sum:last-of-type{border-bottom:2px solid #0E3B43}
+.reasons .why1{border-top:1px solid #D7E2E3;padding:.45rem 0 .5rem}
+.reasons .why1:hover{background:#EDF3F3}
+.reasons .n{font-weight:600}.reasons .v{font-weight:700;white-space:nowrap}
+.reasons .d{grid-column:1/-1;font-size:.88rem;line-height:1.35;color:#4A6267}
+.reasons .b{grid-column:1/-1;position:relative;height:10px;margin-top:.35rem;
+  background:linear-gradient(#8FA9AD,#8FA9AD) 50% 0/1px 100% no-repeat}
+.reasons .b i{position:absolute;top:0;height:10px}
+.reasons .b .up{left:50%;background:#B4235A;border-radius:0 4px 4px 0}
+.reasons .b .down{right:50%;background:#1F6F7B;border-radius:4px 0 0 4px}
+.reasons details{border-top:1px solid #D7E2E3}
+.reasons summary{padding:.5rem 0;cursor:pointer;list-style:none}
+.reasons summary::-webkit-details-marker{display:none}
+.reasons summary .n::after{content:"";display:inline-block;width:.45em;height:.45em;margin:0 0 .15em .55em;
+  border:solid #1F6F7B;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.reasons details[open] summary .n::after{transform:rotate(-135deg);margin-bottom:-.05em}
+.stMarkdown .reasons .note{font-size:.88rem;line-height:1.45;color:#4A6267;margin-top:.6rem;max-width:52em}
 /* mahalle price bars */
 .bars{font-size:.93rem;font-variant-numeric:tabular-nums}
 .bars .r{display:grid;grid-template-columns:8.6rem 1fr;gap:.7rem;align-items:center;height:25px}
@@ -600,6 +626,101 @@ def km(m):
     return f"{num(m)} m" if m < 1000 else f"{num(m / 1000, 1)} km"
 
 
+# "Why this price?": the model's features, grouped into reasons a reader can follow
+REASONS = {
+    "Zoning and building rights": ["imar_villa", "imar_konut", "imar_other", "kaks_emsal", "kaks_emsal_missing", "gabari",
+                                   "gabari_missing", "gabari_serbest"],
+    "Parcel size": ["log_m2"],
+    "Title and seller": ["is_hisseli", "is_hobi", "from_owner"],
+    "Distance to Ankara centre": ["dist_ankara_centre_m"],
+    "Distance to Gölbaşı centre": ["dist_golbasi_centre_m"],
+    "Distance to a health facility": ["dist_health_m"],
+    "Distance to a shop": ["dist_shop_m"],
+    "Distance to a school": ["dist_school_m"],
+    "Services within 2 km": ["n_services_2km"],
+    "Distance to a main road": ["dist_main_road_m"],
+    "Distance to a motorway": ["dist_motorway_m"],
+    "Distance to a lake": ["dist_lake_m"],
+    "Distance to industry": ["dist_industry_m"],
+    "Buildings, fields and night lights": ["built_share_500m", "crop_share_500m", "night_light", "ndvi", "ndbi"],
+    "Height and slope": ["elevation_m", "slope_deg"],
+}
+
+
+def price_reasons(cell, parcel):
+    """Exact SHAP values of one estimate, as (average listing, estimate, {reason: (TL/m², factor)}).
+
+    The model predicts log price, so a SHAP value multiplies the price by exp(value). To show TL/m² that add up, the
+    gap between the average listing and the estimate is shared out in proportion to the SHAP values.
+    """
+    model = st.session_state.model
+    if not hasattr(model, "get_booster"):           # only XGBoost calculates its own SHAP values
+        return None
+    from xgboost import DMatrix
+    X = pd.DataFrame({c: [float(cell[c].iloc[0] if c in cell else parcel[c])] for c in FEATURES})
+    *shap, start = model.get_booster().predict(DMatrix(X), pred_contribs=True)[0].astype(float)
+    shap = dict(zip(FEATURES, shap))
+    gap = sum(shap.values())
+    base, est = np.exp(start), np.exp(start + gap)
+    tl_per_log = (est - base) / gap if abs(gap) > 1e-6 else base
+    logs = {name: sum(shap[c] for c in cols) for name, cols in REASONS.items()}
+    return base, est, {name: (v * tl_per_log, np.exp(v)) for name, v in logs.items()}
+
+
+def reason_detail(name, zoning, cell, parcel):
+    """This parcel's own value for a reason, next to the median listing where that helps."""
+    typical = INFO["feature_medians"]
+    first = REASONS[name][0]
+    if name == "Zoning and building rights":
+        kaks = T("KAKS not given") if parcel["kaks_emsal_missing"] else f"KAKS {num(parcel['kaks_emsal'], 2)}"
+        return f"{zoning_name(zoning)}, {kaks}"
+    if name == "Title and seller":
+        return ", ".join([T("Shared title") if parcel["is_hisseli"] else T("Single title"),
+                          T("sold by owner") if parcel["from_owner"] else T("sold by an agency")])
+    if name == "Buildings, fields and night lights":
+        return T("Within 500 m: {built} built-up, {crop} cropland", built=pct(cell.built_share_500m.iloc[0]),
+                 crop=pct(cell.crop_share_500m.iloc[0]))
+    if name == "Height and slope":
+        return T("{h} m above sea level, slope {s}°", h=num(cell.elevation_m.iloc[0]), s=num(cell.slope_deg.iloc[0]))
+    if name == "Parcel size":
+        here, usual = (f"{num(np.exp(v))} m²" for v in (parcel[first], typical[first]))
+    elif name == "Services within 2 km":
+        here, usual = num(cell[first].iloc[0]), num(typical[first])
+    else:
+        here, usual = km(cell[first].iloc[0]), km(typical[first])
+    return T("{here} (typical listing: {usual})", here=here, usual=usual)
+
+
+def show_reasons(zoning, cell, parcel, top=6):
+    """What pushes the estimate up or down, largest first. The rows add up exactly to the estimate."""
+    result = price_reasons(cell, parcel)
+    if result is None:
+        return
+    base, est, reasons = result
+    order = sorted(reasons, key=lambda n: -abs(reasons[n][0]))
+    widest = max(abs(reasons[order[0]][0]), 1e-9)
+
+    def row(name):
+        v, factor = reasons[name]
+        tip = T("Multiplies the price by {x}", x=num(factor, 2))
+        return (f"<div class='why1' title='{tip}'><span class='n'>{T(name)}</span><span class='v'>{num(v, 0, '+')}</span>"
+                f"<span class='d'>{reason_detail(name, zoning, cell, parcel)}</span><span class='b'>"
+                f"<i class='{'up' if v > 0 else 'down'}' style='width:{abs(v) / widest * 50:.1f}%'></i></span></div>")
+    rest = round(est) - round(base) - sum(round(reasons[n][0]) for n in order[:top])     # so the rounded rows add up too
+    html(f"<div class='reasons'><p class='h' role='heading' aria-level='2'>{T('Why this price?')}</p><p class='lead'>"
+         f"{T('Start from the average listing. Each reason then adds or takes away TL per m².')}</p>"
+         f"<div class='sum'><span>{T('Average listing')}</span><span>{num(base)} TL/m²</span></div>"
+         + "".join(map(row, order[:top])) +
+         f"<details><summary><span class='n'>{T('{n} smaller reasons', n=len(order) - top)}</span>"
+         f"<span class='v'>{num(rest, 0, '+')}</span></summary>{''.join(map(row, order[top:]))}</details>"
+         f"<div class='sum'><span>{T('This estimate')}</span><span>{num(est)} TL/m²</span></div>"
+         f"<p class='note'>{T(REASONS_NOTE)}</p></div>")
+
+
+REASONS_NOTE = ("The reasons show how the model reached its estimate (SHAP values). They are patterns in the listings, not "
+                "proof that one thing causes a price.")
+
+
 def show_estimate(zoning, area, parcel, vals, med):
     if not st.session_state.point:
         text = T("You will see the estimated price for a {zoning} parcel of {area} m² at that point, its typical range, "
@@ -628,6 +749,7 @@ def show_estimate(zoning, area, parcel, vals, med):
          f"<div class='rank'><i style='left:{min(max(below, .01), .99):.1%}'></i></div>"
          f"<p class='note'>{rank}</p><p class='note'>{spread}</p></div>")
     st.page_link(PAGE_FAIR, label=T("Check an asking price here"), icon=":material/balance:")
+    show_reasons(zoning, cell, parcel)
     t1, t2, t3 = st.tabs([T("Distances"), T("Nearest listings"), T("All data")])
     rows = "".join(f"<tr><th scope='row'>{T(name)}</th><td>{km(cell[c].iloc[0])}</td>"
                    f"<td>{T('closer than {p} of the district', p=pct((GRID[c] > cell[c].iloc[0]).mean()))}</td></tr>"
@@ -801,6 +923,7 @@ def page_fair():
             html(f"<div class='verd'><p class='h'><svg viewBox='0 0 24 24' aria-hidden='true'>{mark}</svg>{head}</p>"
                  f"<p class='by'>{by}</p><p class='why'>{text}</p>{price_curve(est * area, asking)}"
                  f"<p class='fine'>{fine}</p></div>")
+            show_reasons(zoning, cell, parcel)
     footer()
 
 
