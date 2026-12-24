@@ -1,0 +1,10 @@
+# extra packages for the scripts in notebooks/ (the web app needs only requirements.txt)
+-r requirements.txt
+geopandas
+pyogrio
+osmnx
+earthengine-api
+requests
+libpysal
+esda
+shap
